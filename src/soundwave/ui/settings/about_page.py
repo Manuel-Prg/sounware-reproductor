@@ -10,6 +10,9 @@ import webbrowser
 from typing import Optional
 
 
+from soundwave.core.assets import get_icon_path
+
+
 class AboutPage(Adw.PreferencesPage):
     def __init__(self, parent_window, settings_dialog):
         super().__init__()
@@ -59,8 +62,6 @@ class AboutPage(Adw.PreferencesPage):
             Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
         )
 
-        project_root = Path(__file__).resolve().parents[4]
-
         # ── Group 1: Header (No title) ───────────────────────────────────
         header_group = Adw.PreferencesGroup()
         self.add(header_group)
@@ -79,9 +80,9 @@ class AboutPage(Adw.PreferencesPage):
         header_box.append(logo_card)
 
         # App Logo (Fixed size 72x72)
-        app_logo_file = project_root / "data" / "icons" / "icono-light-256.png"
+        app_logo_file = get_icon_path("icono-light-256.png")
         if not app_logo_file.exists():
-            app_logo_file = project_root / "data" / "icons" / "icono-dark.png"
+            app_logo_file = get_icon_path("icono-dark.png")
 
         if app_logo_file.exists():
             try:
@@ -167,7 +168,7 @@ class AboutPage(Adw.PreferencesPage):
         
         # Load Kofi Icon
         self.kofi_icon_img = Gtk.Image()
-        kofi_icon_file = project_root / "data" / "icons" / "kofi.png"
+        kofi_icon_file = get_icon_path("kofi.png")
         if kofi_icon_file.exists():
             try:
                 pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(kofi_icon_file), 24, 24, True)
@@ -234,13 +235,12 @@ class AboutPage(Adw.PreferencesPage):
     def update_theme_dependent_widgets(self):
         style_manager = Adw.StyleManager.get_default()
         is_dark = style_manager.get_dark()
-        project_root = Path(__file__).resolve().parents[4]
 
         # Update User Logo
         user_logo_name = "icono_black.png" if is_dark else "icono_light.png"
-        user_logo_file = project_root / "data" / "icons" / user_logo_name
+        user_logo_file = get_icon_path(user_logo_name)
         if not user_logo_file.exists():
-            user_logo_file = project_root / "data" / "icons" / "icono_light.png"
+            user_logo_file = get_icon_path("icono_light.png")
         
         if user_logo_file.exists():
             try:
@@ -253,7 +253,7 @@ class AboutPage(Adw.PreferencesPage):
 
         # Update GitHub Icon
         github_icon_name = "GitHub_Invertocat_White_Clearspace.svg" if is_dark else "GitHub_Invertocat_Black_Clearspace.svg"
-        github_icon_file = project_root / "data" / "icons" / github_icon_name
+        github_icon_file = get_icon_path(github_icon_name)
         if github_icon_file.exists():
             try:
                 pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(github_icon_file), 24, 24, True)
@@ -264,3 +264,4 @@ class AboutPage(Adw.PreferencesPage):
 
     def _on_theme_changed(self, style_manager, pspec):
         self.update_theme_dependent_widgets()
+

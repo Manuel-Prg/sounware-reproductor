@@ -8,6 +8,8 @@ gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Gtk, Adw, GLib, Gdk, GdkPixbuf
 from pathlib import Path
 
+from soundwave.core.assets import get_icon_path
+
 class OnboardingWindow(Adw.Window):
     def __init__(self, parent_window):
         super().__init__(transient_for=parent_window, modal=True)
@@ -101,12 +103,11 @@ class OnboardingWindow(Adw.Window):
         is_dark = style_manager.get_dark()
         
         logo_name = "icono-dark.png" if is_dark else "icono-light.png"
-        project_root = Path(__file__).resolve().parents[4]
-        logo_file = project_root / "data" / "icons" / logo_name
+        logo_file = get_icon_path(logo_name)
         
         # Fallback if file doesn't exist
         if not logo_file.exists():
-            logo_file = project_root / "data" / "icons" / "icono-dark.png"
+            logo_file = get_icon_path("icono-dark.png")
             
         if logo_file.exists():
             try:

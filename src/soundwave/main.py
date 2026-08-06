@@ -104,7 +104,13 @@ class SoundwaveApp(Adw.Application):
 
         # Add custom icon search path to ensure we have our bundled icons across all distributions
         try:
+            from soundwave.core.assets import get_data_dir
             icon_theme = Gtk.IconTheme.get_for_display(Gdk.Display.get_default())
+            
+            data_icons_dir = str(get_data_dir() / "icons")
+            if os.path.exists(data_icons_dir):
+                icon_theme.add_search_path(data_icons_dir)
+
             resources_dir = os.path.join(os.path.dirname(__file__), "resources", "icons")
             if os.path.exists(resources_dir):
                 icon_theme.add_search_path(resources_dir)

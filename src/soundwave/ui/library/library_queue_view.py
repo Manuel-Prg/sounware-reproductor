@@ -55,26 +55,23 @@ class LibraryQueueViewMixin:
             self._clear_queue_btn.set_sensitive(len(queue) > 0)
 
         if not queue:
-            placeholder_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
-            placeholder_box.set_halign(Gtk.Align.CENTER)
-            placeholder_box.set_valign(Gtk.Align.CENTER)
-            placeholder_box.set_vexpand(True)
-            placeholder_box.set_margin_top(48)
-
-            icon = Gtk.Image.new_from_icon_name("list-drag-handle-symbolic")
-            icon.set_pixel_size(48)
-            icon.add_css_class("dim-label")
-            placeholder_box.append(icon)
-
-            label = Gtk.Label(label="La cola de reproducción está vacía")
-            label.add_css_class("dim-label")
-            label.set_css_classes(["title-4"])
-            placeholder_box.append(label)
-
             row = Gtk.ListBoxRow()
-            row.set_child(placeholder_box)
             row.set_selectable(False)
             row.set_activatable(False)
+
+            page = Adw.StatusPage()
+            page.set_icon_name("list-drag-handle-symbolic")
+            page.set_title("Cola vacía")
+            page.set_description(
+                "La cola de reproducción está vacía. Reproduce una canción para añadirla aquí."
+            )
+            page.set_halign(Gtk.Align.CENTER)
+            page.set_valign(Gtk.Align.CENTER)
+            page.set_vexpand(True)
+            page.set_margin_top(48)
+            page.set_margin_bottom(48)
+            row.set_child(page)
+            row.set_size_request(-1, 320)
             self._queue_list.append(row)
             return
 
@@ -86,7 +83,7 @@ class LibraryQueueViewMixin:
         row = Adw.ActionRow()
         row.set_activatable(True)
         row.set_title(GLib.markup_escape_text(song.display_title))
-        row.set_subtitle(GLib.markup_escape_text(
+        row.set_description(GLib.markup_escape_text(
             f"{song.display_artist} · {song.display_album}"
         ))
         row._song = song

@@ -20,7 +20,31 @@ ToggleLyricsCallback = Callable[[], None]
 NavigateAlbumCallback = Callable[[], None]
 
 
-class PlayerBar(Gtk.CenterBox):
+class FixedHeightWrapper(Gtk.Widget):
+    """Contenedor que limita la medición de altura vertical a un valor fijo para evitar que Gtk.Picture infle la altura del layout."""
+    def __init__(self, child: Gtk.Widget, fixed_height: int = 80):
+        super().__init__()
+        self._child = child
+        self._fixed_height = fixed_height
+        child.set_parent(self)
+
+    def do_measure(self, orientation: Gtk.Orientation, for_size: int):
+        if orientation == Gtk.Orientation.VERTICAL:
+            return self._fixed_height, self._fixed_height, -1, -1
+        return self._child.measure(orientation, for_size)
+
+    def do_size_allocate(self, width: int, height: int, baseline: int):
+        if self._child:
+            self._child.allocate(width, height, baseline, None)
+
+    def do_dispose(self):
+        if self._child:
+            self._child.unparent()
+            self._child = None
+        Gtk.Widget.do_dispose(self)
+
+
+class PlayerBar(Gtk.Overlay):
     def __init__(self, player: Player, db: Optional[Database] = None, lastfm=None):
         super().__init__()
         self._player = player
@@ -34,8 +58,9 @@ class PlayerBar(Gtk.CenterBox):
         self._toggle_sidebar_cbs: list[Callable] = []
         self._is_loved = False
 
-        self.set_css_classes(["player-bar"])
-        self.set_size_request(-1, 72)
+        self.set_size_request(-1, 80)
+        self.set_vexpand(False)
+        self.set_valign(Gtk.Align.END)
 
         self._build_ui()
 
@@ -44,19 +69,65 @@ class PlayerBar(Gtk.CenterBox):
         self._player.connect_position(self._on_position_changed)
 
     def _build_ui(self):
+        # Background: blurred album art (Spotify-style)
+        self._bg_picture = Gtk.Picture()
+        self._bg_picture.set_can_shrink(True)
+        self._bg_picture.set_content_fit(Gtk.ContentFit.COVER)
+        self._bg_picture.set_hexpand(True)
+        self._bg_picture.set_vexpand(True)
+        self._bg_picture.add_css_class("player-bar-bg-image")
+        
+        self._bg_wrapper = FixedHeightWrapper(self._bg_picture, fixed_height=80)
+        self.set_child(self._bg_wrapper)
+
+        self._bg_dimmer = Gtk.Box()
+        self._bg_dimmer.set_hexpand(True)
+        self._bg_dimmer.set_vexpand(False)
+        self._bg_dimmer.add_css_class("player-bar-bg-dimmer")
+        self.add_overlay(self._bg_dimmer)
+
+        self._bar_box = Gtk.CenterBox()
+        self._bar_box.set_css_classes(["player-bar"])
+        self._bar_box.set_hexpand(True)
+        self._bar_box.set_vexpand(False)
+        self._bar_box.set_valign(Gtk.Align.CENTER)
+        self.add_overlay(self._bar_box)
+
         # Left: album art + song info
         left_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         left_box.set_hexpand(False)
-        left_box.set_size_request(300, -1)
+        left_box.set_size_request(200, -1)
         left_box.set_margin_start(12)
-        left_box.set_margin_top(8)
-        left_box.set_margin_bottom(8)
+        left_box.set_margin_top(4)
+        left_box.set_margin_bottom(4)
         left_box.set_valign(Gtk.Align.CENTER)
 
-        self._art_image = Gtk.Image()
-        self._art_image.set_pixel_size(56)
-        self._art_image.set_halign(Gtk.Align.CENTER)
-        self._art_image.set_valign(Gtk.Align.CENTER)
+        art_gesture = Gtk.GestureClick()
+        art_gesture.connect("pressed", lambda g, n, x, y: self._emit_navigate_album())
+
+        self._art_box = Gtk.Overlay()
+        self._art_box.set_css_classes(["player-bar-art"])
+        self._art_box.set_size_request(48, 48)
+        self._art_box.set_halign(Gtk.Align.START)
+        self._art_box.set_valign(Gtk.Align.CENTER)
+
+        self._art_fallback = Gtk.Box()
+        self._art_fallback.set_css_classes(["player-bar-art-fallback"])
+        self._art_fallback.set_halign(Gtk.Align.FILL)
+        self._art_fallback.set_valign(Gtk.Align.FILL)
+        fallback_icon = Gtk.Image.new_from_icon_name("audio-x-generic-symbolic")
+        fallback_icon.set_pixel_size(26)
+        fallback_icon.set_halign(Gtk.Align.CENTER)
+        fallback_icon.set_valign(Gtk.Align.CENTER)
+        self._art_fallback.append(fallback_icon)
+        self._art_box.set_child(self._art_fallback)
+
+        self._art_image = Gtk.Picture()
+        self._art_image.set_can_shrink(True)
+        self._art_image.set_content_fit(Gtk.ContentFit.COVER)
+        self._art_image.set_halign(Gtk.Align.FILL)
+        self._art_image.set_valign(Gtk.Align.FILL)
+        self._art_image.add_css_class("player-bar-art-image")
         self._art_image.set_tooltip_text("Mostrar visualizador")
         try:
             display = Gdk.Display.get_default()
@@ -64,10 +135,9 @@ class PlayerBar(Gtk.CenterBox):
             self._art_image.set_cursor(cursor)
         except Exception:
             pass
-        art_gesture = Gtk.GestureClick()
-        art_gesture.connect("pressed", lambda g, n, x, y: self._emit_navigate_album())
         self._art_image.add_controller(art_gesture)
-        left_box.append(self._art_image)
+        self._art_box.add_overlay(self._art_image)
+        left_box.append(self._art_box)
 
         info_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
         info_box.set_valign(Gtk.Align.CENTER)
@@ -85,7 +155,7 @@ class PlayerBar(Gtk.CenterBox):
         info_box.append(self._artist_label)
 
         left_box.append(info_box)
-        self.set_start_widget(left_box)
+        self._bar_box.set_start_widget(left_box)
 
         # Center: playback controls
         center_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
@@ -106,7 +176,7 @@ class PlayerBar(Gtk.CenterBox):
 
         self._play_button = Gtk.Button.new_from_icon_name("media-playback-start-symbolic")
         self._play_button.set_css_classes(["play-button-main", "circular"])
-        self._play_button.set_size_request(44, 44)
+        self._play_button.set_size_request(38, 38)
         self._play_button.set_valign(Gtk.Align.CENTER)
         self._play_button.connect("clicked", lambda b: self._on_play_pause())
         self._play_button.set_tooltip_text("Reproducir/Pausar (Space)")
@@ -125,7 +195,7 @@ class PlayerBar(Gtk.CenterBox):
         progress_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
         progress_box.set_halign(Gtk.Align.CENTER)
         progress_box.set_valign(Gtk.Align.CENTER)
-        progress_box.set_size_request(400, -1)
+        progress_box.set_size_request(240, -1)
 
         self._time_label = Gtk.Label(label="0:00")
         self._time_label.add_css_class("caption")
@@ -133,7 +203,7 @@ class PlayerBar(Gtk.CenterBox):
         progress_box.append(self._time_label)
 
         self._progress_scale = WaveformProgressBar(seek_callback=self._on_waveform_seek)
-        self._progress_scale.set_size_request(300, 24)
+        self._progress_scale.set_size_request(200, 20)
         self._progress_scale.set_hexpand(True)
         self._progress_scale.set_valign(Gtk.Align.CENTER)
         self._progress_scale.set_sensitive(False)
@@ -145,7 +215,7 @@ class PlayerBar(Gtk.CenterBox):
         progress_box.append(self._duration_label)
 
         center_box.append(progress_box)
-        self.set_center_widget(center_box)
+        self._bar_box.set_center_widget(center_box)
 
         # Right: volume + extras
         right_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
@@ -204,7 +274,7 @@ class PlayerBar(Gtk.CenterBox):
         self._volume_scale = Gtk.Scale.new_with_range(
             Gtk.Orientation.HORIZONTAL, 0.0, 1.0, 0.01
         )
-        self._volume_scale.set_size_request(100, -1)
+        self._volume_scale.set_size_request(80, -1)
         self._volume_scale.set_draw_value(False)
         self._volume_scale.set_value(self._player.get_volume())
         self._volume_scale.connect("change-value", self._on_volume_changed)
@@ -234,7 +304,7 @@ class PlayerBar(Gtk.CenterBox):
         self._mini_button.connect("clicked", lambda b: self._emit_toggle_mini())
         right_box.append(self._mini_button)
 
-        self.set_end_widget(right_box)
+        self._bar_box.set_end_widget(right_box)
 
     def _on_play_pause(self):
         self._player.play_pause()
@@ -367,8 +437,11 @@ class PlayerBar(Gtk.CenterBox):
         if art_path and art_path.exists():
             try:
                 texture = Gdk.Texture.new_from_filename(str(art_path))
-                self._art_image.set_from_paintable(texture)
-                self._art_image.add_css_class("album-cover")
+                self._art_image.set_paintable(texture)
+                try:
+                    self._bg_picture.set_paintable(texture)
+                except Exception:
+                    pass
                 try:
                     from soundwave.library.metadata.color_extract import get_theme_colors_from_art
                     _, accent_hex, _ = get_theme_colors_from_art(art_path)
@@ -378,11 +451,12 @@ class PlayerBar(Gtk.CenterBox):
                     pass
             except Exception as e:
                 print(f"Gdk.Texture error in player_bar: {e}")
-                self._art_image.set_from_paintable(None)
-                self._art_image.remove_css_class("album-cover")
+                self._art_image.set_paintable(None)
+                self._bg_picture.set_paintable(None)
+                self._progress_scale.reset_colors()
         else:
-            self._art_image.set_from_paintable(None)
-            self._art_image.remove_css_class("album-cover")
+            self._art_image.set_paintable(None)
+            self._bg_picture.set_paintable(None)
             self._progress_scale.reset_colors()
 
     def _on_song_changed(self, song: Optional[Song]):
@@ -392,8 +466,9 @@ class PlayerBar(Gtk.CenterBox):
             self._progress_scale.set_sensitive(False)
             self._progress_scale.set_waveform([])
             self._progress_scale.set_progress(0.0)
-            self._art_image.set_from_paintable(None)
-            self._art_image.remove_css_class("album-cover")
+            self._progress_scale.reset_colors()
+            self._art_image.set_paintable(None)
+            self._bg_picture.set_paintable(None)
             return
 
         self._title_label.set_label(song.display_title)

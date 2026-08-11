@@ -35,6 +35,7 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         self._lastfm = None
         self._scrobbled_song_id: Optional[int] = None
         self._watcher = None
+        self._current_accent: Optional[str] = None
 
         self.set_title("Soundwave")
         self.set_default_size(1100, 720)
@@ -64,6 +65,8 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
 
         # Player bar at bottom
         self._player_bar = PlayerBar(player, db, self._lastfm)
+        self._player_bar.set_vexpand(False)
+        self._player_bar.set_valign(Gtk.Align.END)
         self._player_bar.connect_toggle_mini(self._on_toggle_mini)
         self._player_bar.connect_show_equalizer(self._on_show_equalizer)
         self._player_bar.connect_toggle_fullscreen(self._toggle_fullscreen)
@@ -108,11 +111,27 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         GLib.idle_add(self._maybe_prompt_art_download)
 
     def apply_accent_color(self, hex_code: str):
-        self._setup_css()
+        self._current_accent = hex_code
+        self._setup_css(hex_code)
 
-    def _setup_css(self):
+    def _setup_css(self, accent_hex: Optional[str] = None):
         provider = getattr(self, "_css_provider", None)
-        self._css_provider = setup_window_css(self, provider)
+        self._css_provider = setup_window_css(self, provider, accent_hex)
+
+    def _apply_dynamic_theme(self, art_path: Optional[Path]):
+        """Re-tinta el accent de la app según la carátula actual."""
+        from soundwave.library.config.config import load_settings
+        base_accent = load_settings().get("accent_color", "#1DB954")
+        accent_hex = base_accent
+        if art_path and art_path.exists():
+            try:
+                from soundwave.library.metadata.color_extract import get_theme_colors_from_art
+                _, accent_hex, _ = get_theme_colors_from_art(art_path)
+            except Exception:
+                accent_hex = base_accent
+        if accent_hex != self._current_accent:
+            self._current_accent = accent_hex
+            self._setup_css(accent_hex)
 
     def _build_toolbar_view(self) -> Adw.ToolbarView:
         tv = Adw.ToolbarView()
@@ -239,6 +258,7 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         self._library_view.highlight_song(song)
         art_path = get_art_path(song.id, self.db) if (song and song.id is not None) else None
         self._player_bar.set_artwork_from_path(art_path)
+        self._apply_dynamic_theme(art_path)
         self._mini_player.set_artwork_from_path(art_path)
         if self._lyrics_view.get_visible() and song:
             self._lyrics_view.load_song(song)
@@ -476,6 +496,7 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         current_song = self.player.get_current_song()
         if current_song and current_song.id == song_id:
             self._player_bar.set_artwork_from_path(art_path)
+            self._apply_dynamic_theme(art_path)
             self._mini_player.set_artwork_from_path(art_path)
             if getattr(self._library_view, "_visualizer_view", None) is not None:
                 self._library_view._visualizer_view.update_song(current_song)
@@ -496,6 +517,7 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
             from soundwave.library.metadata.album_art import get_art_path
             art_path = get_art_path(song.id, self.db)
             self._player_bar.set_artwork_from_path(art_path)
+            self._apply_dynamic_theme(art_path)
             self._mini_player.set_artwork_from_path(art_path)
             if getattr(self._library_view, "_visualizer_view", None) is not None:
                 self._library_view._visualizer_view.update_song(song)

@@ -19,9 +19,16 @@ class LibraryPopulateMixin:
         self._all_songs = self.db.get_all_songs()
         self._sort_songs_list()
 
+        self._set_songs_empty_state(
+            "folder-music-symbolic",
+            "Tu biblioteca está vacía",
+            "Añade tu carpeta de música para empezar a reproducir.",
+            show_add_btn=True,
+        )
+
         # Gtk.ListView only renders what's visible — fill the whole store at once.
         objects = [SongObject(song) for song in self._all_songs]
-        self._songs_store.splice(0, self._songs_store.get_n_items(), objects)
+        self._splice_songs_store(objects)
 
     def _load_remaining_songs(self, start_index: int) -> bool:
         """Kept for API compatibility; no longer used (store is filled at once)."""
@@ -41,6 +48,11 @@ class LibraryPopulateMixin:
             clear_container(self._albums_flow)
 
         albums = self.db.get_albums()
+
+        if not albums:
+            self._albums_stack.set_visible_child_name("empty")
+            return
+        self._albums_stack.set_visible_child_name("content")
 
         # Sort
         criteria = getattr(self, "_album_sort_criteria", "album")
@@ -95,6 +107,10 @@ class LibraryPopulateMixin:
     def _populate_artists(self):
         clear_container(self._artists_flow)
         artists = self.db.get_artists()
+        if not artists:
+            self._artists_stack.set_visible_child_name("empty")
+            return
+        self._artists_stack.set_visible_child_name("content")
         for artist in artists[:20]:
             self._artists_flow.append(self._build_artist_card(artist))
         if len(artists) > 20:
@@ -122,6 +138,10 @@ class LibraryPopulateMixin:
                 CASE WHEN genre = '' OR genre IS NULL THEN 'Sin género' ELSE genre END
             ORDER BY genre
         """).fetchall()
+        if not genres:
+            self._genres_stack.set_visible_child_name("empty")
+            return
+        self._genres_stack.set_visible_child_name("content")
         for g in genres[:15]:
             self._genres_flow.append(self._build_genre_card(g))
         if len(genres) > 15:

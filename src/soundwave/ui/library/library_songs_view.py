@@ -41,7 +41,30 @@ class LibrarySongsViewMixin:
         self._songs_list_view.connect("activate", self._on_listview_activated)
 
         scrolled.set_child(self._songs_list_view)
-        self._stack.add_named(scrolled, "songs")
+
+        # Empty state
+        self._songs_stack = Gtk.Stack()
+        self._songs_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self._songs_stack.set_vexpand(True)
+
+        self._songs_empty_page = Adw.StatusPage()
+        self._songs_empty_page.set_icon_name("folder-music-symbolic")
+        self._songs_empty_page.set_title("Tu biblioteca está vacía")
+        self._songs_empty_page.set_description("Añade tu carpeta de música para empezar a reproducir.")
+        self._songs_empty_add_btn = Gtk.Button(label="Añadir música")
+        self._songs_empty_add_btn.add_css_class("suggested-action")
+        self._songs_empty_add_btn.set_halign(Gtk.Align.CENTER)
+        self._songs_empty_add_btn.connect(
+            "clicked", lambda b: self._open_folder_picker_from_view()
+        )
+        self._songs_empty_page.set_child(self._songs_empty_add_btn)
+
+        self._songs_stack.add_named(scrolled, "list")
+        self._songs_stack.add_named(self._songs_empty_page, "empty")
+        self._songs_stack.set_visible_child_name("list")
+        self._stack.add_named(self._songs_stack, "songs")
+
+        self._songs_store.connect("items-changed", self._update_songs_empty_state)
 
         # Legacy alias kept for code that still references _songs_list
         self._songs_list = self._songs_list_view
@@ -72,10 +95,66 @@ class LibrarySongsViewMixin:
         self._search_list_view.connect("activate", self._on_search_listview_activated)
 
         scrolled.set_child(self._search_list_view)
-        self._stack.add_named(scrolled, "search")
+
+        # Empty state
+        self._search_stack = Gtk.Stack()
+        self._search_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self._search_stack.set_vexpand(True)
+
+        self._search_empty_page = Adw.StatusPage()
+        self._search_empty_page.set_icon_name("edit-find-symbolic")
+        self._search_empty_page.set_title("Sin resultados")
+        self._search_empty_page.set_description(
+            "No se encontraron canciones que coincidan con tu búsqueda."
+        )
+
+        self._search_stack.add_named(scrolled, "list")
+        self._search_stack.add_named(self._search_empty_page, "empty")
+        self._search_stack.set_visible_child_name("list")
+        self._stack.add_named(self._search_stack, "search")
+
+        self._search_store.connect("items-changed", self._update_search_empty_state)
 
         # Legacy alias
         self._search_list = self._search_list_view
+
+    # ── Empty states helpers ─────────────────────────────────────────────
+
+    def _open_folder_picker_from_view(self):
+        native = self.get_native()
+        if native and hasattr(native, "_open_folder_picker"):
+            native._open_folder_picker()
+
+    def _set_songs_empty_state(self, icon_name, title, subtitle, show_add_btn=False):
+        self._songs_empty_page.set_icon_name(icon_name)
+        self._songs_empty_page.set_title(title)
+        self._songs_empty_page.set_description(subtitle)
+        self._songs_empty_add_btn.set_visible(show_add_btn)
+
+    def _set_search_empty_state(self, icon_name, title, subtitle):
+        self._search_empty_page.set_icon_name(icon_name)
+        self._search_empty_page.set_title(title)
+        self._search_empty_page.set_description(subtitle)
+
+    def _update_songs_empty_state(self, *args):
+        if self._songs_store.get_n_items() == 0:
+            self._songs_stack.set_visible_child_name("empty")
+        else:
+            self._songs_stack.set_visible_child_name("list")
+
+    def _update_search_empty_state(self, *args):
+        if self._search_store.get_n_items() == 0:
+            self._search_stack.set_visible_child_name("empty")
+        else:
+            self._search_stack.set_visible_child_name("list")
+
+    def _splice_songs_store(self, objects):
+        self._songs_store.splice(0, self._songs_store.get_n_items(), objects)
+        self._update_songs_empty_state()
+
+    def _splice_search_store(self, objects):
+        self._search_store.splice(0, self._search_store.get_n_items(), objects)
+        self._update_search_empty_state()
 
     # ── SignalListItemFactory callbacks ───────────────────────────────────
 

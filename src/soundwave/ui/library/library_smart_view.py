@@ -150,8 +150,13 @@ class LibrarySmartViewMixin:
         self._all_songs = songs
         self._sort_songs_list()
 
+        self._set_songs_empty_state(
+            "emblem-important-symbolic",
+            "Sin canciones",
+            "Esta lista aún no tiene canciones.",
+        )
         objects = [SongObject(s) for s in self._all_songs]
-        self._songs_store.splice(0, self._songs_store.get_n_items(), objects)
+        self._splice_songs_store(objects)
 
         self._stack.set_visible_child_name("songs")
         if hasattr(self, "_sort_btn"):

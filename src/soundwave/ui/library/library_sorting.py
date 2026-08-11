@@ -176,7 +176,7 @@ class LibrarySortingMixin:
 
         objects = [SongObject(song) for song in self._all_songs]
         if current_child == "search":
-            self._search_store.splice(0, self._search_store.get_n_items(), objects)
+            self._splice_search_store(objects)
         else:
             # Virtualised songs store (used by both general songs list and playlists now)
-            self._songs_store.splice(0, self._songs_store.get_n_items(), objects)
+            self._splice_songs_store(objects)

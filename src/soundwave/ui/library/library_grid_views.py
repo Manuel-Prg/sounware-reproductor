@@ -44,7 +44,21 @@ class LibraryGridViewsMixin:
 
         self._albums_main_stack.add_named(scrolled_flow, "grid")
         self._albums_main_stack.add_named(scrolled_list, "list")
-        self._stack.add_named(self._albums_main_stack, "albums")
+
+        # Wrap in a stack with an empty state
+        self._albums_stack = Gtk.Stack()
+        self._albums_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self._albums_stack.set_vexpand(True)
+
+        self._albums_empty = Adw.StatusPage()
+        self._albums_empty.set_icon_name("media-optical-symbolic")
+        self._albums_empty.set_title("Sin álbumes")
+        self._albums_empty.set_description("Tu biblioteca aún no tiene álbumes.")
+
+        self._albums_stack.add_named(self._albums_main_stack, "content")
+        self._albums_stack.add_named(self._albums_empty, "empty")
+        self._albums_stack.set_visible_child_name("content")
+        self._stack.add_named(self._albums_stack, "albums")
 
     # ── Artists ───────────────────────────────────────────────────────────
 
@@ -64,7 +78,21 @@ class LibraryGridViewsMixin:
         self._artists_flow.set_halign(Gtk.Align.FILL)
         self._artists_flow.set_valign(Gtk.Align.START)
         scrolled.set_child(self._artists_flow)
-        self._stack.add_named(scrolled, "artists")
+
+        # Wrap in a stack with an empty state
+        self._artists_stack = Gtk.Stack()
+        self._artists_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self._artists_stack.set_vexpand(True)
+
+        self._artists_empty = Adw.StatusPage()
+        self._artists_empty.set_icon_name("avatar-default-symbolic")
+        self._artists_empty.set_title("Sin artistas")
+        self._artists_empty.set_description("Tu biblioteca aún no tiene artistas.")
+
+        self._artists_stack.add_named(scrolled, "content")
+        self._artists_stack.add_named(self._artists_empty, "empty")
+        self._artists_stack.set_visible_child_name("content")
+        self._stack.add_named(self._artists_stack, "artists")
 
     # ── Genres ────────────────────────────────────────────────────────────
 
@@ -83,7 +111,21 @@ class LibraryGridViewsMixin:
         self._genres_flow.set_valign(Gtk.Align.START)
         self._genres_flow.add_css_class("genres-grid")
         scrolled.set_child(self._genres_flow)
-        self._stack.add_named(scrolled, "genres")
+
+        # Wrap in a stack with an empty state
+        self._genres_stack = Gtk.Stack()
+        self._genres_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self._genres_stack.set_vexpand(True)
+
+        self._genres_empty = Adw.StatusPage()
+        self._genres_empty.set_icon_name("folder-music-symbolic")
+        self._genres_empty.set_title("Sin géneros")
+        self._genres_empty.set_description("Tu biblioteca aún no tiene géneros.")
+
+        self._genres_stack.add_named(scrolled, "content")
+        self._genres_stack.add_named(self._genres_empty, "empty")
+        self._genres_stack.set_visible_child_name("content")
+        self._stack.add_named(self._genres_stack, "genres")
 
     # ── Visualizer (deferred) ─────────────────────────────────────────────
 

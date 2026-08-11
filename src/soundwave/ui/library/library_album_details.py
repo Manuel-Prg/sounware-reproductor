@@ -101,7 +101,7 @@ class LibraryAlbumDetailsMixin:
 
         self._all_songs = songs
         objects = [SongObject(s) for s in songs]
-        self._songs_store.splice(0, self._songs_store.get_n_items(), objects)
+        self._splice_songs_store(objects)
 
         self._stack.set_visible_child_name("songs")
 
@@ -209,9 +209,14 @@ class LibraryAlbumDetailsMixin:
                 self._back_btn.set_visible(True)
             self._title_label.set_label(artist_name)
 
+            self._set_songs_empty_state(
+                "avatar-default-symbolic",
+                "Sin canciones",
+                f"No se encontraron canciones de {artist_name}.",
+            )
             self._all_songs = songs
             objects = [SongObject(s) for s in songs]
-            self._songs_store.splice(0, self._songs_store.get_n_items(), objects)
+            self._splice_songs_store(objects)
 
             self._stack.set_visible_child_name("songs")
 
@@ -223,8 +228,13 @@ class LibraryAlbumDetailsMixin:
                 self._back_btn.set_visible(True)
             self._title_label.set_label(genre)
 
+            self._set_songs_empty_state(
+                "folder-music-symbolic",
+                "Sin canciones",
+                f"No se encontraron canciones en el género {genre}.",
+            )
             self._all_songs = songs
             objects = [SongObject(s) for s in songs]
-            self._songs_store.splice(0, self._songs_store.get_n_items(), objects)
+            self._splice_songs_store(objects)
 
             self._stack.set_visible_child_name("songs")

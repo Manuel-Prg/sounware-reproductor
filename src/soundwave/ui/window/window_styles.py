@@ -57,15 +57,21 @@ APP_CSS_TEMPLATE = """
             color: alpha(@accent_bg_color, 0.7);
         }
         .player-bar {
-            background-color: @window_bg_color;
+            background-color: transparent;
             border-top: 1px solid @borders;
-            padding: 10px 16px;
+            padding: 6px 16px;
+        }
+        .player-bar-bg-image {
+            filter: blur(24px);
+        }
+        .player-bar-bg-dimmer {
+            background-color: alpha(@window_bg_color, 0.72);
         }
         .album-grid, .artist-grid {
             margin: 16px;
         }
         .album-grid flowboxchild, .artist-grid flowboxchild {
-            width: 140px;
+            min-width: 140px;
             padding: 8px;
             border-radius: 12px;
             transition: background-color 0.2s ease;
@@ -74,7 +80,7 @@ APP_CSS_TEMPLATE = """
             background-color: alpha(@accent_bg_color, 0.04);
         }
         .album-card, .artist-card {
-            width: 140px;
+            min-width: 140px;
             padding: 8px;
             background-color: transparent;
         }
@@ -88,8 +94,8 @@ APP_CSS_TEMPLATE = """
             box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
         }
         .album-cover-container, .album-fallback-square {
-            width: 120px;
-            height: 120px;
+            min-width: 120px;
+            min-height: 120px;
             transition: transform 0.2s ease, box-shadow 0.2s ease;
             box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
             border-radius: 8px;
@@ -567,6 +573,24 @@ APP_CSS_TEMPLATE = """
         .album-cover {
             border-radius: 6px;
         }
+        .player-bar-art {
+            border-radius: 10px;
+            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        }
+        .player-bar-art:hover {
+            transform: scale(1.06);
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+        }
+        .player-bar-art-fallback {
+            background: linear-gradient(135deg, @accent_bg_color, alpha(@accent_bg_color, 0.35));
+        }
+        .player-bar-art-fallback image {
+            color: alpha(#ffffff, 0.9);
+        }
+        .player-bar-art-image {
+            border-radius: 10px;
+        }
         .player-bar .album-cover {
             min-width: 56px;
             min-height: 56px;
@@ -696,7 +720,11 @@ def build_app_css(accent_hex: str | None = None) -> str:
     return css
 
 
-def setup_window_css(window, css_provider: Gtk.CssProvider | None = None) -> Gtk.CssProvider:
+def setup_window_css(
+    window,
+    css_provider: Gtk.CssProvider | None = None,
+    accent_hex: str | None = None,
+) -> Gtk.CssProvider:
     if css_provider is None:
         css_provider = Gtk.CssProvider()
         Gtk.StyleContext.add_provider_for_display(
@@ -704,5 +732,5 @@ def setup_window_css(window, css_provider: Gtk.CssProvider | None = None) -> Gtk
             css_provider,
             Gtk.STYLE_PROVIDER_PRIORITY_USER,
         )
-    css_provider.load_from_string(build_app_css())
+    css_provider.load_from_string(build_app_css(accent_hex))
     return css_provider

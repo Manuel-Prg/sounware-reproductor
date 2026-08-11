@@ -27,11 +27,36 @@ class LibraryPlaylistsMixin:
         self._playlists_flow.set_valign(Gtk.Align.START)
         self._playlists_flow.add_css_class("playlists-grid")
         scrolled.set_child(self._playlists_flow)
-        self._stack.add_named(scrolled, "playlists")
+
+        # Wrap in a stack with an empty state
+        self._playlists_stack = Gtk.Stack()
+        self._playlists_stack.set_transition_type(Gtk.StackTransitionType.CROSSFADE)
+        self._playlists_stack.set_vexpand(True)
+
+        self._playlists_empty = Adw.StatusPage()
+        self._playlists_empty.set_icon_name("playlist-symbolic")
+        self._playlists_empty.set_title("Sin listas de reproducción")
+        self._playlists_empty.set_description("Crea tu primera lista para organizar tu música.")
+
+        create_btn = Gtk.Button(label="Crear lista")
+        create_btn.add_css_class("suggested-action")
+        create_btn.set_halign(Gtk.Align.CENTER)
+        create_btn.connect("clicked", lambda b: self._on_create_playlist_clicked())
+        self._playlists_empty.set_child(create_btn)
+
+        self._playlists_stack.add_named(scrolled, "content")
+        self._playlists_stack.add_named(self._playlists_empty, "empty")
+        self._playlists_stack.set_visible_child_name("content")
+        self._stack.add_named(self._playlists_stack, "playlists")
 
     def _populate_playlists(self):
         clear_container(self._playlists_flow)
         playlists = self.db.get_playlists()
+
+        if not playlists:
+            self._playlists_stack.set_visible_child_name("empty")
+            return
+        self._playlists_stack.set_visible_child_name("content")
         
         for pl in playlists:
             overlay = Gtk.Overlay()
@@ -146,8 +171,13 @@ class LibraryPlaylistsMixin:
         self._all_songs = songs
         self._sort_songs_list()
 
+        self._set_songs_empty_state(
+            "playlist-symbolic",
+            "Lista vacía",
+            "Añade canciones a esta lista de reproducción.",
+        )
         objects = [SongObject(s) for s in self._all_songs]
-        self._songs_store.splice(0, self._songs_store.get_n_items(), objects)
+        self._splice_songs_store(objects)
 
         self._stack.set_visible_child_name("songs")
         if hasattr(self, "_sort_btn"):

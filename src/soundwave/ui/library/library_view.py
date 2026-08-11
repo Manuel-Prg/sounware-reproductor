@@ -206,6 +206,11 @@ class LibraryView(
             "playlists": (self._populate_playlists,"playlists"),
         }
 
+        if view_id == "all":
+            # The songs empty page is shared with playlist/album details, which
+            # hide the add-music button; restore it when returning to this view.
+            self._songs_empty_add_btn.set_visible(True)
+
         if view_id == "queue":
             self._populate_queue()
             self._stack.set_visible_child_name("queue")
@@ -231,8 +236,13 @@ class LibraryView(
         self._all_songs = results
         self._sort_songs_list()
 
+        self._set_search_empty_state(
+            "edit-find-symbolic",
+            "Sin resultados",
+            "No se encontraron canciones que coincidan con tu búsqueda.",
+        )
         objects = [SongObject(song) for song in self._all_songs]
-        self._search_store.splice(0, self._search_store.get_n_items(), objects)
+        self._splice_search_store(objects)
 
         self._stack.set_visible_child_name("search")
         self._sort_btn.set_visible(True)

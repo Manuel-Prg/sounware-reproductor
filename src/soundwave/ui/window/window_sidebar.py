@@ -1,16 +1,39 @@
 """Barra lateral de la ventana principal."""
 
+from pathlib import Path
+from typing import Optional
+
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Gtk, Adw, GLib
+from gi.repository import Gtk, Adw, GLib, Gdk
 
 
 class WindowSidebarMixin:
     def _build_sidebar(self) -> Gtk.Widget:
-        sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
-        sidebar.set_size_request(220, -1)
-        sidebar.add_css_class("navigation-sidebar")
+        sidebar_overlay = Gtk.Overlay()
+        sidebar_overlay.set_size_request(220, -1)
+        sidebar_overlay.add_css_class("navigation-sidebar")
+
+        # Background: blurred album art picture
+        self._sidebar_bg_picture = Gtk.Picture()
+        self._sidebar_bg_picture.set_can_shrink(True)
+        self._sidebar_bg_picture.set_content_fit(Gtk.ContentFit.COVER)
+        self._sidebar_bg_picture.set_hexpand(True)
+        self._sidebar_bg_picture.set_vexpand(True)
+        self._sidebar_bg_picture.add_css_class("player-bar-bg-image")
+        sidebar_overlay.set_child(self._sidebar_bg_picture)
+
+        # Background dimmer overlay layer
+        self._sidebar_bg_dimmer = Gtk.Box()
+        self._sidebar_bg_dimmer.set_hexpand(True)
+        self._sidebar_bg_dimmer.set_vexpand(True)
+        self._sidebar_bg_dimmer.add_css_class("sidebar-bg-dimmer")
+        sidebar_overlay.add_overlay(self._sidebar_bg_dimmer)
+
+        sidebar_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        sidebar_box.set_hexpand(True)
+        sidebar_box.set_vexpand(True)
 
         header = Adw.HeaderBar()
         header.add_css_class("green-deck-header")
@@ -38,11 +61,11 @@ class WindowSidebarMixin:
         settings_btn.connect("clicked", lambda b: self._on_show_settings())
         header.pack_end(settings_btn)
 
-        sidebar.append(header)
+        sidebar_box.append(header)
 
         scrolled = Gtk.ScrolledWindow()
         scrolled.set_vexpand(True)
-        sidebar.append(scrolled)
+        sidebar_box.append(scrolled)
 
         self._sidebar_list = Gtk.ListBox()
         self._sidebar_list.set_selection_mode(Gtk.SelectionMode.SINGLE)
@@ -90,5 +113,17 @@ class WindowSidebarMixin:
             GLib.idle_add(_select_initial)
             self._current_view = "all"
 
-        return sidebar
+        sidebar_overlay.add_overlay(sidebar_box)
+        return sidebar_overlay
+
+    def set_sidebar_artwork_from_path(self, art_path: Optional[Path]):
+        if hasattr(self, "_sidebar_bg_picture"):
+            if art_path and art_path.exists():
+                try:
+                    texture = Gdk.Texture.new_from_filename(str(art_path))
+                    self._sidebar_bg_picture.set_paintable(texture)
+                except Exception:
+                    self._sidebar_bg_picture.set_paintable(None)
+            else:
+                self._sidebar_bg_picture.set_paintable(None)
 

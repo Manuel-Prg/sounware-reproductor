@@ -75,15 +75,29 @@ class LibraryQueueViewMixin:
             self._queue_list.append(row)
             return
 
-        for idx, song in enumerate(queue):
+        batch_size = 40
+        initial_batch = queue[:batch_size]
+        for idx, song in enumerate(initial_batch):
             is_current = (idx == curr_idx)
             self._queue_list.append(self._build_queue_row(song, is_current=is_current))
+
+        if len(queue) > batch_size:
+            def load_batch(offset=batch_size):
+                chunk = queue[offset:offset + batch_size]
+                for idx, song in enumerate(chunk, start=offset):
+                    is_current = (idx == curr_idx)
+                    self._queue_list.append(self._build_queue_row(song, is_current=is_current))
+                if offset + batch_size < len(queue):
+                    GLib.idle_add(load_batch, offset + batch_size)
+                return GLib.SOURCE_REMOVE
+
+            GLib.idle_add(load_batch)
 
     def _build_queue_row(self, song: Song, is_current: bool = False) -> Adw.ActionRow:
         row = Adw.ActionRow()
         row.set_activatable(True)
         row.set_title(GLib.markup_escape_text(song.display_title))
-        row.set_description(GLib.markup_escape_text(
+        row.set_subtitle(GLib.markup_escape_text(
             f"{song.display_artist} · {song.display_album}"
         ))
         row._song = song

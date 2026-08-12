@@ -258,6 +258,7 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         self._library_view.highlight_song(song)
         art_path = get_art_path(song.id, self.db) if (song and song.id is not None) else None
         self._player_bar.set_artwork_from_path(art_path)
+        self.set_sidebar_artwork_from_path(art_path)
         self._apply_dynamic_theme(art_path)
         self._mini_player.set_artwork_from_path(art_path)
         if self._lyrics_view.get_visible() and song:
@@ -496,6 +497,7 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         current_song = self.player.get_current_song()
         if current_song and current_song.id == song_id:
             self._player_bar.set_artwork_from_path(art_path)
+            self.set_sidebar_artwork_from_path(art_path)
             self._apply_dynamic_theme(art_path)
             self._mini_player.set_artwork_from_path(art_path)
             if getattr(self._library_view, "_visualizer_view", None) is not None:
@@ -517,6 +519,7 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
             from soundwave.library.metadata.album_art import get_art_path
             art_path = get_art_path(song.id, self.db)
             self._player_bar.set_artwork_from_path(art_path)
+            self.set_sidebar_artwork_from_path(art_path)
             self._apply_dynamic_theme(art_path)
             self._mini_player.set_artwork_from_path(art_path)
             if getattr(self._library_view, "_visualizer_view", None) is not None:

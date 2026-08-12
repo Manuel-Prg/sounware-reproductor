@@ -35,7 +35,9 @@ class FixedHeightWrapper(Gtk.Widget):
 
     def do_size_allocate(self, width: int, height: int, baseline: int):
         if self._child:
-            self._child.allocate(width, height, baseline, None)
+            alloc_w = max(1, width)
+            alloc_h = max(1, height)
+            self._child.allocate(alloc_w, alloc_h, baseline, None)
 
     def do_dispose(self):
         if self._child:

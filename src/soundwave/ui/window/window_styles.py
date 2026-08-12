@@ -26,8 +26,17 @@ APP_CSS_TEMPLATE = """
         @define-color accent_shadow_45 ACCENT_SHADOW_45_PLACEHOLDER;
 
         .navigation-sidebar {
-            background-color: @view_bg_color;
+            background-color: transparent;
             border-right: 1px solid @borders;
+        }
+        .navigation-sidebar listbox,
+        .navigation-sidebar scrolledwindow,
+        .navigation-sidebar viewport {
+            background-color: transparent;
+            background: transparent;
+        }
+        .sidebar-bg-dimmer {
+            background-color: alpha(@window_bg_color, 0.35);
         }
         .navigation-sidebar headerbar {
             background: none;
@@ -66,6 +75,58 @@ APP_CSS_TEMPLATE = """
         }
         .player-bar-bg-dimmer {
             background-color: alpha(@window_bg_color, 0.72);
+        }
+        /* Popover & Dropdown menu blurred glassmorphism styling */
+        popover {
+            padding: 0;
+            background: transparent;
+        }
+        popover > contents,
+        popover.menu > contents,
+        dropdown > popover > contents {
+            background-color: alpha(@window_bg_color, 0.85);
+            border: 1px solid alpha(@accent_bg_color, 0.28);
+            border-radius: 14px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px alpha(@accent_bg_color, 0.15);
+            padding: 6px;
+        }
+        .popover-blur-container {
+            border-radius: 12px;
+        }
+        popover button.flat {
+            border-radius: 8px;
+            padding: 6px 12px;
+            transition: all 0.15s ease;
+        }
+        popover button.flat:hover {
+            background-color: alpha(@accent_bg_color, 0.15);
+            color: @accent_bg_color;
+        }
+        /* Popover & Dropdown menu blurred glassmorphism styling */
+        popover {
+            padding: 0;
+            background: transparent;
+        }
+        popover > contents,
+        popover.menu > contents,
+        dropdown > popover > contents {
+            background-color: alpha(@window_bg_color, 0.85);
+            border: 1px solid alpha(@accent_bg_color, 0.28);
+            border-radius: 14px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px alpha(@accent_bg_color, 0.15);
+            padding: 6px;
+        }
+        .popover-blur-container {
+            border-radius: 12px;
+        }
+        popover button.flat {
+            border-radius: 8px;
+            padding: 6px 12px;
+            transition: all 0.15s ease;
+        }
+        popover button.flat:hover {
+            background-color: alpha(@accent_bg_color, 0.15);
+            color: @accent_bg_color;
         }
         .album-grid, .artist-grid {
             margin: 16px;

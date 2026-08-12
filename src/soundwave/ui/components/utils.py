@@ -16,12 +16,12 @@ def hex_to_rgb(hex_str: str, default: tuple[float, float, float] = (0.48, 0.28, 
 
 
 def draw_rounded_rect(cr, x, y, w, h, r):
-    if w <= 0 or h <= 0:
+    if w < 1.0 or h < 1.0:
         return
-    if r > w / 2.0:
-        r = w / 2.0
-    if r > h / 2.0:
-        r = h / 2.0
+    r = min(r, w / 2.0, h / 2.0)
+    if r < 0.5:
+        cr.rectangle(x, y, w, h)
+        return
     cr.new_sub_path()
     cr.arc(x + r, y + r, r, math.pi, 1.5 * math.pi)
     cr.arc(x + w - r, y + r, r, 1.5 * math.pi, 2 * math.pi)

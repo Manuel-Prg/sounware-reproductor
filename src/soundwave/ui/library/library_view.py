@@ -18,7 +18,8 @@ Toda la lógica de cada sección vive en mixins especializados:
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Gtk, Adw, GLib
+from gi.repository import Gtk, Adw, GLib, Gdk
+from pathlib import Path
 
 from typing import Optional, Callable
 
@@ -212,8 +213,9 @@ class LibraryView(
             self._songs_empty_add_btn.set_visible(True)
 
         if view_id == "queue":
-            self._populate_queue()
             self._stack.set_visible_child_name("queue")
+            if needs_populate:
+                GLib.idle_add(self._populate_queue)
         elif view_id == "visualizer":
             self._ensure_visualizer()
             if self._visualizer_view:
@@ -221,10 +223,10 @@ class LibraryView(
             self._stack.set_visible_child_name("visualizer")
         elif view_id in _populate_map:
             populate_fn, stack_name = _populate_map[view_id]
-            if needs_populate:
-                populate_fn()
-                self._views_dirty.discard(view_id)
             self._stack.set_visible_child_name(stack_name)
+            if needs_populate:
+                self._views_dirty.discard(view_id)
+                GLib.idle_add(populate_fn)
 
         self._update_sort_popover_content()
 

@@ -1,7 +1,7 @@
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Gtk, Adw
+from gi.repository import Gtk, Adw, Gdk
 
 from soundwave.ui.library.library_dialogs import CreatePlaylistDialog
 
@@ -132,7 +132,45 @@ class LibraryMenusMixin:
         new_pl_btn.connect("clicked", on_new_pl_clicked)
         box.append(new_pl_btn)
 
-        popover.set_child(box)
+        from soundwave.library.metadata.album_art import get_art_path
+        art_path = get_art_path(song.id, self.db) if (song and song.id is not None) else None
+        if not art_path or not art_path.exists():
+            current_song = getattr(self.player, "get_current_song", lambda: None)()
+            if current_song and current_song.id is not None:
+                art_path = get_art_path(current_song.id, self.db)
+
+        if art_path and art_path.exists():
+            overlay = Gtk.Overlay()
+            overlay.add_css_class("popover-blur-container")
+
+            bg_picture = Gtk.Picture()
+            bg_picture.set_can_shrink(True)
+            bg_picture.set_content_fit(Gtk.ContentFit.COVER)
+            bg_picture.set_hexpand(True)
+            bg_picture.set_vexpand(True)
+            bg_picture.add_css_class("player-bar-bg-image")
+            try:
+                texture = Gdk.Texture.new_from_filename(str(art_path))
+                bg_picture.set_paintable(texture)
+            except Exception:
+                pass
+            overlay.set_child(bg_picture)
+
+            dimmer = Gtk.Box()
+            dimmer.set_hexpand(True)
+            dimmer.set_vexpand(True)
+            dimmer.add_css_class("player-bar-bg-dimmer")
+            overlay.add_overlay(dimmer)
+
+            box.set_margin_start(12)
+            box.set_margin_end(12)
+            box.set_margin_top(12)
+            box.set_margin_bottom(12)
+            overlay.add_overlay(box)
+            popover.set_child(overlay)
+        else:
+            popover.set_child(box)
+
         popover.popup()
 
     def add_toast(self, toast):

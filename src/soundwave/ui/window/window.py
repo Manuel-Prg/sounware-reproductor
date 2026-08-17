@@ -58,8 +58,8 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         self._split_view = Adw.OverlaySplitView()
         self._split_view.set_sidebar(self._sidebar)
         self._split_view.set_content(self._library_view)
-        self._split_view.set_min_sidebar_width(220)
-        self._split_view.set_max_sidebar_width(280)
+        self._split_view.set_min_sidebar_width(240)
+        self._split_view.set_max_sidebar_width(300)
         self._split_view.set_vexpand(True)
         self._main_box.append(self._split_view)
 

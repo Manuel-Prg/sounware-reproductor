@@ -98,6 +98,8 @@ class LibraryView(
     def _build_header(self):
         self._header = Adw.HeaderBar()
         self._header.add_css_class("green-deck-header")
+        self._header.set_show_start_title_buttons(False)
+        self._header.set_show_end_title_buttons(True)
 
         self._title_label = Gtk.Label(label="Todas las canciones")
         self._title_label.set_css_classes(["title"])

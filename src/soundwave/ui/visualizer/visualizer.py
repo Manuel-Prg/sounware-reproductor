@@ -305,10 +305,10 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
                     parent.set_valign(Gtk.Align.START)
 
             val = self._current_values[i]
-            bar_h = val * max_h
-            if bar_h < 2.0:
-                bar_h = 2.0
-            bar_fill.set_size_request(bar_width, int(bar_h))
+            if not isinstance(val, (int, float)) or not math.isfinite(val) or val < 0.0:
+                val = 0.0
+            bar_h = max(2.0, val * max_h)
+            bar_fill.set_size_request(max(1, int(bar_width)), int(bar_h))
 
     def update_song(self, song: Optional[Song]):
         if not song:

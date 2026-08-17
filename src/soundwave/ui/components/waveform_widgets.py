@@ -178,12 +178,12 @@ class WaveformDrawingArea(Gtk.DrawingArea):
         
         for i in range(num_bars):
             val = waveform[i]
-            bar_h = val * max_h
-            if bar_h < 3.0:
-                bar_h = 3.0
-                
+            if not isinstance(val, (int, float)) or not math.isfinite(val) or val < 0.0:
+                val = 0.0
+            bar_h = max(3.0, val * max_h)
+
             x = i * (bar_width + spacing)
-            y = (height - bar_h) / 2
+            y = max(0.0, (height - bar_h) / 2.0)
             
             bar_progress = (i + 0.5) / num_bars
             

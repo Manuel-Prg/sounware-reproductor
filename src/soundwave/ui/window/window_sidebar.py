@@ -9,10 +9,13 @@ gi.require_version("Adw", "1")
 from gi.repository import Gtk, Adw, GLib, Gdk
 
 
+from soundwave.core.assets import get_icon_path
+
+
 class WindowSidebarMixin:
     def _build_sidebar(self) -> Gtk.Widget:
         sidebar_overlay = Gtk.Overlay()
-        sidebar_overlay.set_size_request(220, -1)
+        sidebar_overlay.set_size_request(240, -1)
         sidebar_overlay.add_css_class("navigation-sidebar")
 
         # Background: blurred album art picture
@@ -37,22 +40,37 @@ class WindowSidebarMixin:
 
         header = Adw.HeaderBar()
         header.add_css_class("green-deck-header")
+        header.set_show_start_title_buttons(False)
+        header.set_show_end_title_buttons(False)
         header.set_title_widget(Gtk.Label(label=""))  # Clear center title
 
-        # Pack title label on the left (start)
+        # Pack brand (Logo + Title) on the left (start)
+        brand_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        brand_box.set_valign(Gtk.Align.CENTER)
+        brand_box.set_margin_start(10)
+
+        self._sidebar_logo_picture = Gtk.Picture()
+        self._sidebar_logo_picture.set_size_request(24, 24)
+        self._sidebar_logo_picture.set_can_shrink(True)
+        self._sidebar_logo_picture.set_content_fit(Gtk.ContentFit.CONTAIN)
+        brand_box.append(self._sidebar_logo_picture)
+
+        self._update_sidebar_logo()
+        style_manager = Adw.StyleManager.get_default()
+        style_manager.connect("notify::dark", lambda *args: self._update_sidebar_logo())
+
         title_label = Gtk.Label(label="Soundwave")
         title_label.add_css_class("title")
         title_label.set_halign(Gtk.Align.START)
-        title_label.set_margin_start(28)
-        header.pack_start(title_label)
+        brand_box.append(title_label)
 
-        # Pack collapse button first, then settings button, so they sit side-by-side at the end (right side)
-        # of the sidebar header, leaving the start (left side) clear for system window controls.
+        header.pack_start(brand_box)
+
+        # Pack collapse and settings buttons on the right (end)
         collapse_btn = Gtk.Button.new_from_icon_name("sidebar-hide-symbolic")
         collapse_btn.set_css_classes(["flat", "circular"])
         collapse_btn.set_tooltip_text("Colapsar barra lateral")
         collapse_btn.connect("clicked", lambda b: self._toggle_sidebar())
-        collapse_btn.set_margin_end(12)
         header.pack_end(collapse_btn)
 
         settings_btn = Gtk.Button.new_from_icon_name("preferences-system-symbolic")
@@ -115,6 +133,24 @@ class WindowSidebarMixin:
 
         sidebar_overlay.add_overlay(sidebar_box)
         return sidebar_overlay
+
+    def _update_sidebar_logo(self):
+        if not hasattr(self, "_sidebar_logo_picture"):
+            return
+        style_manager = Adw.StyleManager.get_default()
+        is_dark = style_manager.get_dark()
+
+        logo_name = "icono-dark.png" if is_dark else "icono-light-256.png"
+        logo_path = get_icon_path(logo_name)
+        if not logo_path.exists():
+            logo_path = get_icon_path("icono-light.png") if not is_dark else get_icon_path("icono-light-256.png")
+
+        if logo_path.exists():
+            try:
+                texture = Gdk.Texture.new_from_filename(str(logo_path))
+                self._sidebar_logo_picture.set_paintable(texture)
+            except Exception as e:
+                print(f"[Sidebar] Error updating logo: {e}")
 
     def set_sidebar_artwork_from_path(self, art_path: Optional[Path]):
         if hasattr(self, "_sidebar_bg_picture"):

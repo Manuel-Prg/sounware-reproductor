@@ -93,6 +93,49 @@ class GeneralPage(Adw.PreferencesPage):
         accent_row.connect("notify::selected", on_accent_changed)
         appearance_group.add(accent_row)
 
+        # Group 1.5: KDE Plasma Integration
+        import os
+        is_kde = "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "")
+        if is_kde or True:
+            plasma_group = Adw.PreferencesGroup()
+            plasma_group.set_title("Integración con KDE Plasma")
+            plasma_group.set_description("Widget de escritorio y panel de KDE (Plasmoid)")
+            self.add(plasma_group)
+
+            widget_row = Adw.ActionRow()
+            widget_row.set_title("Widget de escritorio Soundwave")
+
+            installed_path = Path.home() / ".local/share/plasma/plasmoids/org.soundwave.player"
+            if installed_path.exists():
+                widget_row.set_subtitle("El widget está instalado en tu sistema KDE Plasma 6")
+                install_btn = Gtk.Button(label="Reinstalar Widget")
+            else:
+                widget_row.set_subtitle("Permite controlar la música directamente desde tu escritorio o panel")
+                install_btn = Gtk.Button(label="Instalar Widget")
+
+            install_btn.set_valign(Gtk.Align.CENTER)
+            install_btn.add_css_class("suggested-action")
+
+            def on_install_widget_clicked(btn):
+                import subprocess
+                try:
+                    root_dir = Path(__file__).resolve().parents[4]
+                    script = root_dir / "instalar-plasmoid.sh"
+                    if script.exists():
+                        subprocess.run(["bash", str(script)], check=True)
+                        widget_row.set_subtitle("El widget está instalado en tu sistema KDE Plasma 6")
+                        install_btn.set_label("Reinstalar Widget")
+                        toast = Adw.Toast.new("Widget de Soundwave instalado en KDE Plasma 6")
+                        self.settings_dialog.add_toast(toast)
+                    else:
+                        self.settings_dialog._show_error("No se encontró el script de instalación")
+                except Exception as e:
+                    self.settings_dialog._show_error(f"Error al instalar widget: {e}")
+
+            install_btn.connect("clicked", on_install_widget_clicked)
+            widget_row.add_suffix(install_btn)
+            plasma_group.add(widget_row)
+
         # Group 2: Library
         library_group = Adw.PreferencesGroup()
         library_group.set_title("Biblioteca de Música")

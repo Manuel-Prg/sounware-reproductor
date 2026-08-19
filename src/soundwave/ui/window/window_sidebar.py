@@ -18,21 +18,12 @@ class WindowSidebarMixin:
         sidebar_overlay.set_size_request(240, -1)
         sidebar_overlay.add_css_class("navigation-sidebar")
 
-        # Background: blurred album art picture
-        self._sidebar_bg_picture = Gtk.Picture()
-        self._sidebar_bg_picture.set_can_shrink(True)
-        self._sidebar_bg_picture.set_content_fit(Gtk.ContentFit.COVER)
-        self._sidebar_bg_picture.set_hexpand(True)
-        self._sidebar_bg_picture.set_vexpand(True)
-        self._sidebar_bg_picture.add_css_class("player-bar-bg-image")
-        sidebar_overlay.set_child(self._sidebar_bg_picture)
-
-        # Background dimmer overlay layer
+        # Background dimmer layer over window blur
         self._sidebar_bg_dimmer = Gtk.Box()
         self._sidebar_bg_dimmer.set_hexpand(True)
         self._sidebar_bg_dimmer.set_vexpand(True)
         self._sidebar_bg_dimmer.add_css_class("sidebar-bg-dimmer")
-        sidebar_overlay.add_overlay(self._sidebar_bg_dimmer)
+        sidebar_overlay.set_child(self._sidebar_bg_dimmer)
 
         sidebar_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         sidebar_box.set_hexpand(True)

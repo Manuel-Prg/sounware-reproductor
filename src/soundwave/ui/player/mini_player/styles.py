@@ -24,13 +24,21 @@ def load_base_css(display):
         box-shadow: none;
         border: none;
     }
-    .mini-player {
-        background-color: @window_bg_color;
-        background-image: linear-gradient(135deg, @window_bg_color, mix(@window_bg_color, @window_fg_color, 0.06));
+    .mini-player-bg-image {
+        filter: blur(20px);
         border-radius: 16px;
-        border: 1px solid alpha(currentColor, 0.08);
-        transition: background-color 0.6s ease;
-        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+    }
+    .mini-player-bg-dimmer {
+        background-color: alpha(@window_bg_color, 0.72);
+        border-radius: 16px;
+        border: 1px solid alpha(currentColor, 0.12);
+        box-shadow: 0 12px 32px rgba(0, 0, 0, 0.40);
+        transition: background-color 0.3s ease;
+    }
+    .mini-player {
+        background-color: transparent;
+        background: transparent;
+        border-radius: 16px;
     }
     .mini-player-repeat-active {
         color: @accent_bg_color;
@@ -152,9 +160,8 @@ def update_theme_css(display, theme_provider, bg_hex: str, accent_hex: str, fg_h
     color2_hex = f"#{r2:02x}{g2:02x}{b2:02x}"
 
     css = f"""
-    .mini-player {{
-        background-color: {bg_hex};
-        background-image: linear-gradient(135deg, {bg_hex}, {color2_hex});
+    .mini-player-bg-dimmer {{
+        background-color: alpha({bg_hex}, 0.70);
     }}
     .mini-player-title {{
         color: {fg_hex};
@@ -218,9 +225,8 @@ def update_theme_css(display, theme_provider, bg_hex: str, accent_hex: str, fg_h
 
 def reset_theme(display, theme_provider):
     css = """
-    .mini-player {
-        background-color: @window_bg_color;
-        background-image: linear-gradient(135deg, @window_bg_color, mix(@window_bg_color, @window_fg_color, 0.06));
+    .mini-player-bg-dimmer {
+        background-color: alpha(@window_bg_color, 0.72);
     }
     .mini-player-title {
         color: @window_fg_color;

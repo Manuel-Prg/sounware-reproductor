@@ -1,0 +1,17 @@
+{
+    "KPlugin": {
+        "Authors": [
+            {
+                "Name": "Soundwave"
+            }
+        ],
+        "Category": "Multimedia",
+        "Description": "Widget de escritorio y panel para controlar Soundwave Reproductor",
+        "Icon": "multimedia-audio-player",
+        "Id": "org.soundwave.player",
+        "Name": "Soundwave Player",
+        "Version": "1.0.0"
+    },
+    "KPackageStructure": "Plasma/Applet",
+    "X-Plasma-API-Minimum-Version": "6.0"
+}

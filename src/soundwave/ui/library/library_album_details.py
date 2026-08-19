@@ -92,18 +92,8 @@ class LibraryAlbumDetailsMixin:
         self._stack.add_named(scrolled, "album_details")
 
     def _show_album_songs(self, album: dict):
-        """Show songs for an album in the virtualised ListView (no separate details view)."""
-        songs = self.db.get_songs_by_album(album["album"], album.get("album_artist", ""))
-        if not songs:
-            return
-        album_name = album.get("album", UNKNOWN_ALBUM)
-        self._title_label.set_label(f"{album_name}")
-
-        self._all_songs = songs
-        objects = [SongObject(s) for s in songs]
-        self._splice_songs_store(objects)
-
-        self._stack.set_visible_child_name("songs")
+        """Show album details including cover art, metadata and play/shuffle action buttons."""
+        self._show_album_details(album)
 
     def _show_album_details(self, album: dict):
         songs = self.db.get_songs_by_album(album["album"], album.get("album_artist", ""))

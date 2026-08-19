@@ -143,11 +143,18 @@ class WaveformDrawingArea(Gtk.DrawingArea):
     def _draw_callback(self, area, cr, width, height, user_data):
         if width < 4 or height < 4:
             return
+
+        # Clear Cairo surface to prevent transparent frame accumulation white artifacts
+        cr.set_operator(cairo.OPERATOR_CLEAR)
+        cr.paint()
+        cr.set_operator(cairo.OPERATOR_OVER)
+
+        w = max(1.0, float(width))
+        h = max(1.0, float(height))
+
         if not self._sensitive:
-            cr.set_source_rgba(0.5, 0.5, 0.5, 0.15)
-            # Para el estado inactivo dibujamos un rectángulo plano y nítido de 4px de alto
-            # para evitar advertencias de redondeo con floats infinitesimales en el inicio.
-            cr.rectangle(0, height/2 - 2, width, 4)
+            cr.set_source_rgba(0.5, 0.5, 0.5, 0.2)
+            cr.rectangle(0.0, max(0.0, h / 2.0 - 2.0), w, 4.0)
             cr.fill()
             return
 

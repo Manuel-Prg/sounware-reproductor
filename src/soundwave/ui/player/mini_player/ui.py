@@ -5,6 +5,24 @@ from gi.repository import Gtk, Pango
 
 
 def build_mini_player_ui(window, player, on_seek_callback, on_repeat_callback, on_restore_callback):
+    window._overlay = Gtk.Overlay()
+    window._overlay.set_hexpand(True)
+    window._overlay.set_vexpand(True)
+
+    window._bg_picture = Gtk.Picture()
+    window._bg_picture.set_can_shrink(True)
+    window._bg_picture.set_content_fit(Gtk.ContentFit.COVER)
+    window._bg_picture.set_hexpand(True)
+    window._bg_picture.set_vexpand(True)
+    window._bg_picture.add_css_class("mini-player-bg-image")
+    window._overlay.set_child(window._bg_picture)
+
+    window._bg_dimmer = Gtk.Box()
+    window._bg_dimmer.set_hexpand(True)
+    window._bg_dimmer.set_vexpand(True)
+    window._bg_dimmer.add_css_class("mini-player-bg-dimmer")
+    window._overlay.add_overlay(window._bg_dimmer)
+
     # Main container with horizontal layout
     window._main_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=14)
     window._main_box.set_css_classes(["mini-player"])
@@ -129,9 +147,10 @@ def build_mini_player_ui(window, player, on_seek_callback, on_repeat_callback, o
 
     right_column.append(progress_row)
     window._main_box.append(right_column)
+    window._overlay.add_overlay(window._main_box)
 
     # Enable dragging by wrapping content inside WindowHandle
     handle = Gtk.WindowHandle()
-    handle.set_child(window._main_box)
+    handle.set_child(window._overlay)
     handle.add_css_class("mini-player-handle")
     window.set_child(handle)

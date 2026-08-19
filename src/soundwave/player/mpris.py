@@ -62,6 +62,7 @@ class MprisService(dbus.service.Object):
         self._player.connect_state(self._on_state_changed)
         self._player.connect_song(self._on_song_changed)
         self._player.connect_position(self._on_position_changed)
+        self._player.connect_volume(self._on_volume_changed)
 
     # --- org.mpris.MediaPlayer2 ---
 
@@ -109,17 +110,17 @@ class MprisService(dbus.service.Object):
     def Seek(self, offset: dbus.Int64):
         pos = self._player.get_position()
         if pos:
-            new_pos = max(0, pos.current + int(offset))
-            self._player.seek(new_pos)
-            # FIX: emitir Seeked para que GNOME Shell sincronice la barra de progreso
-            self.Seeked(dbus.Int64(new_pos))
+            # offset is in microseconds, pos.current is in nanoseconds
+            new_pos_ns = max(0, pos.current + int(offset) * 1000)
+            self._player.seek(new_pos_ns)
+            self.Seeked(dbus.Int64(new_pos_ns // 1000))
 
     @dbus.service.method(MPRIS_PLAYER_IFACE)
     def SetPosition(self, track_id: dbus.ObjectPath, position: dbus.Int64):
-        pos_ns = int(position)
+        # position is in microseconds from MPRIS
+        pos_ns = int(position) * 1000
         self._player.seek(pos_ns)
-        # FIX: igual aquí
-        self.Seeked(dbus.Int64(pos_ns))
+        self.Seeked(dbus.Int64(int(position)))
 
     @dbus.service.method(MPRIS_PLAYER_IFACE)
     def OpenUri(self, uri: str):
@@ -203,7 +204,7 @@ class MprisService(dbus.service.Object):
 
         pos = self._player.get_position()
         if pos:
-            props["Position"] = dbus.Int64(pos.current)
+            props["Position"] = dbus.Int64(int(pos.current // 1000))
 
     def _song_to_metadata(self, song) -> dbus.Dictionary:
         meta = dbus.Dictionary(signature="sv")
@@ -286,7 +287,9 @@ class MprisService(dbus.service.Object):
         })
 
     def _on_position_changed(self, pos: PlaybackPosition):
-        # Solo actualiza el dict local; no emite PropertiesChanged para Position
-        # porque según la spec MPRIS2 Position NO debe enviarse por PropertiesChanged,
-        # se obtiene vía Get("Position") o se notifica solo con la señal Seeked.
-        self._properties[MPRIS_PLAYER_IFACE]["Position"] = dbus.Int64(pos.current)
+        self._properties[MPRIS_PLAYER_IFACE]["Position"] = dbus.Int64(int(pos.current // 1000))
+
+    def _on_volume_changed(self, volume: float):
+        v = dbus.Double(volume)
+        self._properties[MPRIS_PLAYER_IFACE]["Volume"] = v
+        self._emit_changed(MPRIS_PLAYER_IFACE, {"Volume": v})

@@ -66,14 +66,20 @@ class MiniPlayer(Gtk.Window):
             try:
                 texture = Gdk.Texture.new_from_filename(str(art_path))
                 self._art_image.set_paintable(texture)
+                if hasattr(self, "_bg_picture"):
+                    self._bg_picture.set_paintable(texture)
                 bg, accent, fg = get_theme_colors_from_art(art_path)
                 update_theme_css(self.get_display(), self._theme_provider, bg, accent, fg)
             except Exception as e:
                 print(f"Gdk.Texture error in mini_player: {e}")
                 self._art_image.set_paintable(None)
+                if hasattr(self, "_bg_picture"):
+                    self._bg_picture.set_paintable(None)
                 reset_theme(self.get_display(), self._theme_provider)
         else:
             self._art_image.set_paintable(None)
+            if hasattr(self, "_bg_picture"):
+                self._bg_picture.set_paintable(None)
             reset_theme(self.get_display(), self._theme_provider)
 
     def _on_song_changed(self, song: Optional[Song]):
@@ -82,6 +88,8 @@ class MiniPlayer(Gtk.Window):
             self._title_label.set_label("Soundwave")
             self._artist_label.set_label("Sin reproducción")
             self._art_image.set_paintable(None)
+            if hasattr(self, "_bg_picture"):
+                self._bg_picture.set_paintable(None)
             reset_theme(self.get_display(), self._theme_provider)
             return
         self._title_label.set_label(song.display_title)

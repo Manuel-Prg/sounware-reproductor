@@ -25,18 +25,40 @@ APP_CSS_TEMPLATE = """
         @define-color accent_shadow_40 ACCENT_SHADOW_40_PLACEHOLDER;
         @define-color accent_shadow_45 ACCENT_SHADOW_45_PLACEHOLDER;
 
-        .navigation-sidebar {
-            background-color: transparent;
-            border-right: 1px solid @borders;
+        /* Window-wide blurred glassmorphism background */
+        .app-bg-image {
+            filter: blur(28px);
         }
-        .navigation-sidebar listbox,
-        .navigation-sidebar scrolledwindow,
-        .navigation-sidebar viewport {
+        .app-bg-dimmer {
+            background-color: alpha(@window_bg_color, 0.72);
+            transition: background-color 0.3s ease;
+        }
+
+        /* Root window background matches theme to prevent white flashing during image texture swaps */
+        window,
+        window.background,
+        window-content {
+            background-color: @window_bg_color;
+        }
+
+        /* Transparent layout containers so blur shows smoothly across the entire UI */
+        scrolledwindow,
+        viewport,
+        stack,
+        listview,
+        listbox,
+        flowbox,
+        toolbarview,
+        .navigation-sidebar {
             background-color: transparent;
             background: transparent;
         }
+
+        .navigation-sidebar {
+            border-right: 1px solid alpha(currentColor, 0.08);
+        }
         .sidebar-bg-dimmer {
-            background-color: alpha(@window_bg_color, 0.35);
+            background-color: alpha(@window_bg_color, 0.25);
         }
         .navigation-sidebar headerbar {
             background: none;
@@ -67,40 +89,55 @@ APP_CSS_TEMPLATE = """
         }
         .player-bar {
             background-color: transparent;
-            border-top: 1px solid @borders;
+            background: transparent;
+            border-top: 1px solid alpha(currentColor, 0.08);
             padding: 6px 16px;
         }
-        .player-bar-bg-image {
-            filter: blur(24px);
-        }
         .player-bar-bg-dimmer {
-            background-color: alpha(@window_bg_color, 0.72);
+            background-color: alpha(@window_bg_color, 0.35);
         }
-        /* Popover & Dropdown menu blurred glassmorphism styling */
-        popover {
-            padding: 0;
+        .player-bar box,
+        .player-bar centerbox,
+        .player-bar overlay,
+        .player-bar label {
+            background-color: transparent;
             background: transparent;
         }
-        popover > contents,
-        popover.menu > contents,
-        dropdown > popover > contents {
-            background-color: alpha(@window_bg_color, 0.85);
-            border: 1px solid alpha(@accent_bg_color, 0.28);
-            border-radius: 14px;
-            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px alpha(@accent_bg_color, 0.15);
-            padding: 6px;
+        .player-bar button {
+            background-color: transparent;
+            background: transparent;
+            border: none;
+            box-shadow: none;
         }
-        .popover-blur-container {
-            border-radius: 12px;
+        .player-bar button.flat {
+            background-color: transparent;
+            background: transparent;
+            border: none;
+            box-shadow: none;
+            color: alpha(currentColor, 0.85);
+            transition: all 0.2s ease;
         }
-        popover button.flat {
-            border-radius: 8px;
-            padding: 6px 12px;
-            transition: all 0.15s ease;
+        .player-bar button.flat:hover {
+            background-color: alpha(currentColor, 0.08);
+            color: currentColor;
         }
-        popover button.flat:hover {
-            background-color: alpha(@accent_bg_color, 0.15);
+        .player-bar togglebutton {
+            background-color: transparent;
+            background: transparent;
+            border: none;
+            box-shadow: none;
+            color: alpha(currentColor, 0.85);
+            transition: all 0.2s ease;
+        }
+        .player-bar togglebutton:hover {
+            background-color: alpha(currentColor, 0.08);
+            color: currentColor;
+        }
+        .player-bar togglebutton:checked {
+            background-color: alpha(@accent_bg_color, 0.18);
             color: @accent_bg_color;
+            border: none;
+            box-shadow: none;
         }
         /* Popover & Dropdown menu blurred glassmorphism styling */
         popover {
@@ -661,8 +698,8 @@ APP_CSS_TEMPLATE = """
             min-height: 300px;
         }
         .green-deck-header {
-            background-color: @window_bg_color;
-            border-bottom: 1px solid @borders;
+            background-color: alpha(@window_bg_color, 0.45);
+            border-bottom: 1px solid alpha(currentColor, 0.08);
         }
         /* ListBox rows (album details, playlist, queue) */
         .songs-list > row {
@@ -795,3 +832,29 @@ def setup_window_css(
         )
     css_provider.load_from_string(build_app_css(accent_hex))
     return css_provider
+
+
+def update_accent_colors_css(
+    window,
+    accent_provider: Gtk.CssProvider | None = None,
+    accent_hex: str | None = None,
+) -> Gtk.CssProvider:
+    accent_hex, hover_hex, shadow_30, shadow_40, shadow_45 = get_accent_colors(accent_hex)
+    accent_css = f"""
+        @define-color accent_bg_color {accent_hex};
+        @define-color accent_color {accent_hex};
+        @define-color accent_fg_color #ffffff;
+        @define-color accent_hover_color {hover_hex};
+        @define-color accent_shadow_30 {shadow_30};
+        @define-color accent_shadow_40 {shadow_40};
+        @define-color accent_shadow_45 {shadow_45};
+    """
+    if accent_provider is None:
+        accent_provider = Gtk.CssProvider()
+        Gtk.StyleContext.add_provider_for_display(
+            window.get_display(),
+            accent_provider,
+            Gtk.STYLE_PROVIDER_PRIORITY_USER + 10,
+        )
+    accent_provider.load_from_string(accent_css)
+    return accent_provider

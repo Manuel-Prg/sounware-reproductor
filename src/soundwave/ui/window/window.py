@@ -41,9 +41,30 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         self.set_default_size(1100, 720)
         self._setup_css()
 
+        # Full-window glassmorphism overlay for continuous background blur
+        self._window_overlay = Gtk.Overlay()
+
+        self._window_bg_picture = Gtk.Picture()
+        self._window_bg_picture.set_can_shrink(True)
+        self._window_bg_picture.set_content_fit(Gtk.ContentFit.COVER)
+        self._window_bg_picture.set_hexpand(True)
+        self._window_bg_picture.set_vexpand(True)
+        self._window_bg_picture.add_css_class("app-bg-image")
+        self._window_overlay.set_child(self._window_bg_picture)
+
+        self._window_bg_dimmer = Gtk.Box()
+        self._window_bg_dimmer.set_hexpand(True)
+        self._window_bg_dimmer.set_vexpand(True)
+        self._window_bg_dimmer.add_css_class("app-bg-dimmer")
+        self._window_overlay.add_overlay(self._window_bg_dimmer)
+
         # Main layout: vertical box
         self._main_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-        self.set_content(self._main_box)
+        self._main_box.set_hexpand(True)
+        self._main_box.set_vexpand(True)
+        self._window_overlay.add_overlay(self._main_box)
+
+        self.set_content(self._window_overlay)
 
         # Sidebar
         self._sidebar = self._build_sidebar()
@@ -107,8 +128,9 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         self._run_silent_background_scan()
         self.connect("destroy", self._on_destroy)
 
-        # Prompt user on first run about auto album art download
+        # Prompt user on first run about auto album art download & KDE Plasma widget
         GLib.idle_add(self._maybe_prompt_art_download)
+        GLib.idle_add(self._maybe_prompt_plasma_widget)
 
     def apply_accent_color(self, hex_code: str):
         self._current_accent = hex_code
@@ -117,6 +139,11 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
     def _setup_css(self, accent_hex: Optional[str] = None):
         provider = getattr(self, "_css_provider", None)
         self._css_provider = setup_window_css(self, provider, accent_hex)
+
+    def _update_accent_css(self, accent_hex: Optional[str] = None):
+        from soundwave.ui.window.window_styles import update_accent_colors_css
+        provider = getattr(self, "_accent_css_provider", None)
+        self._accent_css_provider = update_accent_colors_css(self, provider, accent_hex)
 
     def _apply_dynamic_theme(self, art_path: Optional[Path]):
         """Re-tinta el accent de la app según la carátula actual."""
@@ -131,7 +158,7 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
                 accent_hex = base_accent
         if accent_hex != self._current_accent:
             self._current_accent = accent_hex
-            self._setup_css(accent_hex)
+            self._update_accent_css(accent_hex)
 
     def _build_toolbar_view(self) -> Adw.ToolbarView:
         tv = Adw.ToolbarView()
@@ -248,6 +275,18 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
     def _on_player_queue_changed(self, queue):
         GLib.idle_add(self._refresh_sidebar_counts)
 
+    def set_window_artwork_from_path(self, art_path: Optional[Path]):
+        if hasattr(self, "_window_bg_picture"):
+            if art_path and art_path.exists():
+                try:
+                    texture = Gdk.Texture.new_from_filename(str(art_path))
+                    self._window_bg_picture.set_paintable(texture)
+                except Exception as e:
+                    print(f"[Window] Error cargando fondo borroso: {e}")
+                    self._window_bg_picture.set_paintable(None)
+            else:
+                self._window_bg_picture.set_paintable(None)
+
     def _on_player_song_changed(self, song: Optional[Song]):
         self._scrobbled_song_id = None
         if song and self._lastfm and self._lastfm.connected:
@@ -259,6 +298,7 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         art_path = get_art_path(song.id, self.db) if (song and song.id is not None) else None
         self._player_bar.set_artwork_from_path(art_path)
         self.set_sidebar_artwork_from_path(art_path)
+        self.set_window_artwork_from_path(art_path)
         self._apply_dynamic_theme(art_path)
         self._mini_player.set_artwork_from_path(art_path)
         if self._lyrics_view.get_visible() and song:
@@ -355,7 +395,7 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
             if a["album"] == album_name and (
                 not album_artist or a.get("album_artist", "") == album_artist
             ):
-                self._library_view._show_album_songs(a)
+                self._library_view._show_album_details(a)
                 break
 
     # --- Lyrics ---
@@ -474,6 +514,43 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         dialog.present()
         return False  # Don't repeat
 
+    def _maybe_prompt_plasma_widget(self):
+        import os
+        from pathlib import Path
+        from soundwave.library.config.config import load_settings, save_setting
+
+        is_kde = "KDE" in os.environ.get("XDG_CURRENT_DESKTOP", "")
+        if not is_kde:
+            return False
+
+        settings = load_settings()
+        if settings.get("plasma_widget_prompted", False):
+            return False
+
+        installed_path = Path.home() / ".local/share/plasma/plasmoids/org.soundwave.player"
+        if installed_path.exists():
+            return False
+
+        toast = Adw.Toast.new("¡Soundwave incluye un widget de escritorio para KDE Plasma 6!")
+        toast.set_button_label("Instalar")
+
+        def on_install_toast_clicked(toast):
+            import subprocess
+            try:
+                root_dir = Path(__file__).resolve().parents[4]
+                script = root_dir / "instalar-plasmoid.sh"
+                if script.exists():
+                    subprocess.run(["bash", str(script)], check=True)
+                    self.add_toast("Widget instalado. Agrégalo desde 'Añadir Widgets' en KDE.")
+                save_setting("plasma_widget_prompted", True)
+            except Exception as e:
+                print(f"[Plasma Widget] Error al instalar: {e}")
+
+        toast.connect("button-clicked", on_install_toast_clicked)
+        self.add_toast(toast)
+        save_setting("plasma_widget_prompted", True)
+        return False
+
     def _start_art_download_for_song(self, song_id: int):
         import threading
         db_path = self.db.db_path
@@ -498,6 +575,7 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         if current_song and current_song.id == song_id:
             self._player_bar.set_artwork_from_path(art_path)
             self.set_sidebar_artwork_from_path(art_path)
+            self.set_window_artwork_from_path(art_path)
             self._apply_dynamic_theme(art_path)
             self._mini_player.set_artwork_from_path(art_path)
             if getattr(self._library_view, "_visualizer_view", None) is not None:
@@ -520,6 +598,7 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
             art_path = get_art_path(song.id, self.db)
             self._player_bar.set_artwork_from_path(art_path)
             self.set_sidebar_artwork_from_path(art_path)
+            self.set_window_artwork_from_path(art_path)
             self._apply_dynamic_theme(art_path)
             self._mini_player.set_artwork_from_path(art_path)
             if getattr(self._library_view, "_visualizer_view", None) is not None:

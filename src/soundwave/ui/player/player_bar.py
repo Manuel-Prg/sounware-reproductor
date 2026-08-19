@@ -69,24 +69,14 @@ class PlayerBar(Gtk.Overlay):
         self._player.connect_state(self._on_state_changed)
         self._player.connect_song(self._on_song_changed)
         self._player.connect_position(self._on_position_changed)
+        self._player.connect_volume(self._on_volume_changed_from_engine)
 
     def _build_ui(self):
-        # Background: blurred album art (Spotify-style)
-        self._bg_picture = Gtk.Picture()
-        self._bg_picture.set_can_shrink(True)
-        self._bg_picture.set_content_fit(Gtk.ContentFit.COVER)
-        self._bg_picture.set_hexpand(True)
-        self._bg_picture.set_vexpand(True)
-        self._bg_picture.add_css_class("player-bar-bg-image")
-        
-        self._bg_wrapper = FixedHeightWrapper(self._bg_picture, fixed_height=80)
-        self.set_child(self._bg_wrapper)
-
         self._bg_dimmer = Gtk.Box()
         self._bg_dimmer.set_hexpand(True)
-        self._bg_dimmer.set_vexpand(False)
+        self._bg_dimmer.set_vexpand(True)
         self._bg_dimmer.add_css_class("player-bar-bg-dimmer")
-        self.add_overlay(self._bg_dimmer)
+        self.set_child(self._bg_dimmer)
 
         self._bar_box = Gtk.CenterBox()
         self._bar_box.set_css_classes(["player-bar"])
@@ -330,7 +320,14 @@ class PlayerBar(Gtk.Overlay):
         self._volume_scale.set_value(self._player.get_volume())
         self._update_volume_icon()
 
-    def _update_volume_icon(self):
+    def _on_volume_changed_from_engine(self, vol: float):
+        GLib.idle_add(self._update_volume_from_engine, vol)
+
+    def _update_volume_from_engine(self, vol: float):
+        if abs(self._volume_scale.get_value() - vol) > 0.01:
+            self._volume_scale.set_value(vol)
+            self._update_volume_icon()
+        return False
         vol = self._player.get_volume()
         icon_name = "audio-volume-muted-symbolic"
         if vol > 0.5:
@@ -441,10 +438,6 @@ class PlayerBar(Gtk.Overlay):
                 texture = Gdk.Texture.new_from_filename(str(art_path))
                 self._art_image.set_paintable(texture)
                 try:
-                    self._bg_picture.set_paintable(texture)
-                except Exception:
-                    pass
-                try:
                     from soundwave.library.metadata.color_extract import get_theme_colors_from_art
                     _, accent_hex, _ = get_theme_colors_from_art(art_path)
                     r, g, b = hex_to_rgb(accent_hex)
@@ -454,11 +447,9 @@ class PlayerBar(Gtk.Overlay):
             except Exception as e:
                 print(f"Gdk.Texture error in player_bar: {e}")
                 self._art_image.set_paintable(None)
-                self._bg_picture.set_paintable(None)
                 self._progress_scale.reset_colors()
         else:
             self._art_image.set_paintable(None)
-            self._bg_picture.set_paintable(None)
             self._progress_scale.reset_colors()
 
     def _on_song_changed(self, song: Optional[Song]):
@@ -470,7 +461,6 @@ class PlayerBar(Gtk.Overlay):
             self._progress_scale.set_progress(0.0)
             self._progress_scale.reset_colors()
             self._art_image.set_paintable(None)
-            self._bg_picture.set_paintable(None)
             return
 
         self._title_label.set_label(song.display_title)

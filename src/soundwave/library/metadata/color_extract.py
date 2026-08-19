@@ -81,15 +81,17 @@ def extract_dominant_colors(
         if scaled is None:
             return [(29, 185, 84)]
 
+        swidth = scaled.get_width()
+        sheight = scaled.get_height()
         pixels = scaled.get_pixels()
         rowstride = scaled.get_rowstride()
         pixels_len = len(pixels)
 
         color_weights: Counter = Counter()
 
-        for y in range(height):
+        for y in range(sheight):
             row_start = y * rowstride
-            for x in range(width):
+            for x in range(swidth):
                 idx = row_start + x * n_channels
                 # Validate index bounds to prevent index out of range
                 if idx + 2 >= pixels_len:
@@ -161,10 +163,16 @@ def get_theme_colors_from_art(
                 if accent_rgb:
                     ar, ag, ab = accent_rgb
                 else:
-                    # Fallback to a slightly brighter/shifted variant of the dominant color
+                    # Fallback to a slightly shifted variant of the dominant color
                     ar = min(255, r + 40)
                     ag = min(255, g + 40)
                     ab = min(255, b + 40)
+
+                # Clamp brightness so accent color never becomes pure blinding white
+                if (0.299 * ar + 0.587 * ag + 0.114 * ab) > 210:
+                    ar = int(ar * 0.75)
+                    ag = int(ag * 0.75)
+                    ab = int(ab * 0.75)
 
                 accent_hex = rgb_to_hex(ar, ag, ab)
         except Exception as e:

@@ -85,6 +85,7 @@ class Player:
         self._eos_callbacks:      list[EosCallback]         = []
         self._spectrum_callbacks: list[Callable[[list[float]], None]] = []
         self._queue_callbacks:    list[Callable[[list[Song]], None]] = []
+        self._volume_callbacks:   list[Callable[[float]], None] = []
 
         self._position_timer: Optional[int] = None
         self._crossfade_timer_id: Optional[int] = None
@@ -279,6 +280,8 @@ class Player:
             self._finish_crossfade_immediately()
         else:
             self._apply_volume_with_gain()
+        for cb in self._volume_callbacks:
+            cb(self._volume)
 
     def get_volume(self) -> float:
         return self._volume
@@ -419,6 +422,7 @@ class Player:
     def connect_eos(self,      cb: EosCallback):         self._eos_callbacks.append(cb)
     def connect_spectrum(self, cb: Callable[[list[float]], None]): self._spectrum_callbacks.append(cb)
     def connect_queue(self,    cb: Callable[[list[Song]], None]): self._queue_callbacks.append(cb)
+    def connect_volume(self,   cb: Callable[[float], None]):      self._volume_callbacks.append(cb)
 
     def disconnect_spectrum(self, cb: Callable[[list[float]], None]):
         if cb in self._spectrum_callbacks:

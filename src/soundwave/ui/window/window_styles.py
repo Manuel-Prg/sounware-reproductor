@@ -701,6 +701,17 @@ APP_CSS_TEMPLATE = """
             background-color: alpha(@window_bg_color, 0.45);
             border-bottom: 1px solid alpha(currentColor, 0.08);
         }
+        .discography-song-number {
+            font-size: 11px;
+            font-weight: 500;
+            opacity: 0.55;
+        }
+        .discography-song-number-current {
+            font-size: 11px;
+            font-weight: 700;
+            color: @accent_bg_color;
+            opacity: 1.0;
+        }
         /* ListBox rows (album details, playlist, queue) */
         .songs-list > row {
             border-radius: 8px;

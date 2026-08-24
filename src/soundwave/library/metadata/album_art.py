@@ -62,6 +62,28 @@ def _cleanup_tmp_art():
         pass
 
 
+def _save_optimized_art(out_path: Path, raw_data: bytes, max_dim: int = 500):
+    """
+    Redimensiona la imagen a un máximo de max_dim x max_dim si supera las dimensiones.
+    Reduce drásticamente el consumo de RAM/VRAM en GTK 4.
+    """
+    try:
+        from PIL import Image
+        img = Image.open(io.BytesIO(raw_data))
+        if img.width > max_dim or img.height > max_dim:
+            resample_filter = getattr(Image, "Resampling", Image).LANCZOS
+            img.thumbnail((max_dim, max_dim), resample_filter)
+            ext = out_path.suffix.lower()
+            fmt = "PNG" if ext == ".png" else "JPEG"
+            if img.mode in ("RGBA", "P", "LA") and fmt == "JPEG":
+                img = img.convert("RGB")
+            img.save(out_path, format=fmt, quality=85, optimize=True)
+            return
+    except Exception:
+        pass
+    out_path.write_bytes(raw_data)
+
+
 def get_art_path(song_id: int, db: Database) -> Optional[Path]:
     try:
         # Validate song_id
@@ -89,7 +111,7 @@ def get_art_path(song_id: int, db: Database) -> Optional[Path]:
             if art_data and _validate_image_data(art_data):
                 ext = ".png" if song.art_mime == "image/png" else ".jpg"
                 out_path = CACHE_DIR / f"{song_id}{ext}"
-                out_path.write_bytes(art_data)
+                _save_optimized_art(out_path, art_data)
                 return out_path
         except Exception as e:
             print(f"Error extracting embedded art for song {song_id}: {type(e).__name__}: {e}")
@@ -102,7 +124,7 @@ def get_art_path(song_id: int, db: Database) -> Optional[Path]:
                 cover_data = ext_cover.read_bytes()
                 if _validate_image_data(cover_data):
                     out_path = CACHE_DIR / f"{song_id}{ext_cover.suffix}"
-                    out_path.write_bytes(cover_data)
+                    _save_optimized_art(out_path, cover_data)
                     return out_path
         except Exception as e:
             print(f"Error reading external cover for song {song_id}: {type(e).__name__}: {e}")
@@ -126,7 +148,7 @@ def get_art_path(song_id: int, db: Database) -> Optional[Path]:
                             mime = other.art_mime
                             ext = ".png" if mime == "image/png" else ".jpg"
                             out_path = CACHE_DIR / f"{song_id}{ext}"
-                            out_path.write_bytes(other_art)
+                            _save_optimized_art(out_path, other_art)
                             return out_path
                     except Exception as e:
                         print(f"Error extracting other embedded art for song {song_id}: {type(e).__name__}: {e}")
@@ -136,7 +158,7 @@ def get_art_path(song_id: int, db: Database) -> Optional[Path]:
                             other_cover_data = other_ext.read_bytes()
                             if _validate_image_data(other_cover_data):
                                 out_path = CACHE_DIR / f"{song_id}{other_ext.suffix}"
-                                out_path.write_bytes(other_cover_data)
+                                _save_optimized_art(out_path, other_cover_data)
                                 return out_path
                     except Exception as e:
                         print(f"Error reading other cover for song {song_id}: {type(e).__name__}: {e}")
@@ -170,7 +192,7 @@ def download_and_cache_album_art(song_id: int, db: Database) -> Optional[Path]:
                     if _validate_image_data(img_data):
                         CACHE_DIR.mkdir(parents=True, exist_ok=True)
                         out_path = CACHE_DIR / f"{song_id}.jpg"
-                        out_path.write_bytes(img_data)
+                        _save_optimized_art(out_path, img_data)
                         return out_path
     except Exception as e:
         print(f"Error descargando carátula para canción {song_id}: {e}")

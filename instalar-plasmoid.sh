@@ -15,13 +15,16 @@ if command -v kpackagetool6 &> /dev/null; then
 
     echo "✨ Instalando Plasmoid..."
     kpackagetool6 --install "$PLASMOID_DIR" -t Plasma/Applet
-
-    echo "✅ Soundwave Plasmoid instalado correctamente."
-    echo "🔄 Actualizando el servicio Plasmashell..."
-    systemctl --user restart plasma-plasmashell.service 2>/dev/null || (kstart plasmashell &)
-    echo "🚀 Plasmashell actualizado."
-    echo "💡 Si tenías el widget fallido guardado en el panel, remuévelo y vuelve a añadir 'Soundwave' desde 'Añadir Widgets'."
 else
-    echo "⚠️  kpackagetool6 no se encontró en el sistema. Asegúrate de estar en KDE Plasma 6."
-    exit 1
+    echo "⚙️  kpackagetool6 no encontrado. Instalando mediante copia directa a ~/.local/share/plasma/plasmoids/..."
+    DEST_DIR="$HOME/.local/share/plasma/plasmoids/$PLUGIN_ID"
+    mkdir -p "$HOME/.local/share/plasma/plasmoids"
+    rm -rf "$DEST_DIR"
+    cp -r "$PLASMOID_DIR" "$DEST_DIR"
 fi
+
+echo "✅ Soundwave Plasmoid instalado correctamente."
+echo "🔄 Actualizando el servicio Plasmashell..."
+systemctl --user restart plasma-plasmashell.service 2>/dev/null || (kstart plasmashell &)
+echo "🚀 Plasmashell actualizado."
+echo "💡 Si tenías el widget guardado en el panel, vuelve a añadir 'Soundwave' desde 'Añadir Widgets' en KDE."

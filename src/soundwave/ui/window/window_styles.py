@@ -754,16 +754,22 @@ APP_CSS_TEMPLATE = """
         }
         .lyrics-line {
             font-size: 16px;
-            padding: 4px 0;
-            transition: all 0.3s ease;
+            padding: 6px 12px;
+            border-radius: 8px;
+            transition: all 0.3s cubic-bezier(0.25, 1, 0.5, 1);
+        }
+        .lyrics-line:hover {
+            background-color: alpha(currentColor, 0.06);
         }
         .lyrics-line-inactive {
-            color: alpha(@window_fg_color, 0.35);
+            color: alpha(@window_fg_color, 0.42);
+            font-weight: 500;
         }
         .lyrics-line-active {
             color: @accent_bg_color;
-            font-weight: bold;
-            font-size: 18px;
+            font-weight: 800;
+            font-size: 19px;
+            background-color: alpha(@accent_bg_color, 0.12);
         }
         .album-details-header {
             padding: 16px 0;

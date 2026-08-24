@@ -117,18 +117,16 @@ class GeneralPage(Adw.PreferencesPage):
             install_btn.add_css_class("suggested-action")
 
             def on_install_widget_clicked(btn):
-                import subprocess
                 try:
-                    root_dir = Path(__file__).resolve().parents[4]
-                    script = root_dir / "instalar-plasmoid.sh"
-                    if script.exists():
-                        subprocess.run(["bash", str(script)], check=True)
+                    from soundwave.services.plasmoid_installer import install_plasmoid
+                    ok, msg = install_plasmoid()
+                    if ok:
                         widget_row.set_subtitle("El widget está instalado en tu sistema KDE Plasma 6")
                         install_btn.set_label("Reinstalar Widget")
                         toast = Adw.Toast.new("Widget de Soundwave instalado en KDE Plasma 6")
                         self.settings_dialog.add_toast(toast)
                     else:
-                        self.settings_dialog._show_error("No se encontró el script de instalación")
+                        self.settings_dialog._show_error(f"Error al instalar widget: {msg}")
                 except Exception as e:
                     self.settings_dialog._show_error(f"Error al instalar widget: {e}")
 

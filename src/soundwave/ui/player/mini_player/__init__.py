@@ -36,15 +36,21 @@ class MiniPlayer(Gtk.Window):
             self._player,
             on_seek_callback=self._on_seek,
             on_repeat_callback=self._on_repeat_clicked,
+            on_shuffle_callback=self._on_shuffle_clicked,
             on_restore_callback=self._emit_restore
         )
 
         load_base_css(self.get_display())
-        self._update_repeat_button_ui()
-
+        
         self._player.connect_state(self._on_state_changed)
         self._player.connect_song(self._on_song_changed)
         self._player.connect_position(self._on_position_changed)
+
+        # Sync initial UI state from player
+        self._on_song_changed(self._player.get_current_song())
+        self._on_state_changed(self._player.get_state())
+        self._update_repeat_button_ui()
+        self._update_shuffle_button_ui()
 
     def _on_seek(self, scale, scroll, value):
         pos = self._player.get_position()
@@ -60,6 +66,7 @@ class MiniPlayer(Gtk.Window):
         if state == PlayerState.STOPPED:
             self._progress_scale.set_value(0)
         self._update_repeat_button_ui()
+        self._update_shuffle_button_ui()
 
     def set_artwork_from_path(self, art_path: Optional[Path]):
         if art_path and art_path.exists():
@@ -84,6 +91,7 @@ class MiniPlayer(Gtk.Window):
 
     def _on_song_changed(self, song: Optional[Song]):
         self._update_repeat_button_ui()
+        self._update_shuffle_button_ui()
         if song is None:
             self._title_label.set_label("Soundwave")
             self._artist_label.set_label("Sin reproducción")
@@ -100,6 +108,23 @@ class MiniPlayer(Gtk.Window):
         self._duration_label.set_label(format_time(pos.duration))
         if pos.duration > 0:
             self._progress_scale.set_value((pos.current / pos.duration) * 100)
+
+    def _on_shuffle_clicked(self, button):
+        self._player.toggle_shuffle()
+        self._update_shuffle_button_ui()
+
+    def _update_shuffle_button_ui(self):
+        if not hasattr(self, "_shuffle_btn"):
+            return
+        is_shuffle = self._player.get_shuffle()
+        if is_shuffle:
+            self._shuffle_btn.remove_css_class("mini-player-shuffle-inactive")
+            self._shuffle_btn.add_css_class("mini-player-shuffle-active")
+            self._shuffle_btn.set_tooltip_text("Aleatorio activado")
+        else:
+            self._shuffle_btn.remove_css_class("mini-player-shuffle-active")
+            self._shuffle_btn.add_css_class("mini-player-shuffle-inactive")
+            self._shuffle_btn.set_tooltip_text("Aleatorio desactivado")
 
     def _on_repeat_clicked(self, button):
         current = self._player.get_repeat_mode()
@@ -118,10 +143,6 @@ class MiniPlayer(Gtk.Window):
         if current == RepeatMode.NONE:
             self._repeat_btn.set_icon_name("media-playlist-repeat-symbolic")
             self._repeat_btn.remove_css_class("mini-player-repeat-active")
-            self._repeat_btn.add_css_class("media-player-repeat-inactive" if hasattr(self, "_repeat_btn") else "mini-player-repeat-inactive")
-            # Wait, in original code:
-            # self._repeat_btn.add_css_class("mini-player-repeat-inactive")
-            # Let's fix that.
             self._repeat_btn.add_css_class("mini-player-repeat-inactive")
             self._repeat_btn.set_tooltip_text("Modo repetición")
         elif current == RepeatMode.ALL:

@@ -40,11 +40,13 @@ def load_base_css(display):
         background: transparent;
         border-radius: 16px;
     }
-    .mini-player-repeat-active {
+    .mini-player-repeat-active,
+    .mini-player-shuffle-active {
         color: @accent_bg_color;
         opacity: 1.0;
     }
-    .mini-player-repeat-inactive {
+    .mini-player-repeat-inactive,
+    .mini-player-shuffle-inactive {
         color: alpha(currentColor, 0.45);
         opacity: 0.6;
     }
@@ -206,11 +208,13 @@ def update_theme_css(display, theme_provider, bg_hex: str, accent_hex: str, fg_h
         border: none;
         outline: none;
     }}
-    .mini-player-repeat-active {{
+    .mini-player-repeat-active,
+    .mini-player-shuffle-active {{
         color: {accent_hex};
         opacity: 1.0;
     }}
-    .mini-player-repeat-inactive {{
+    .mini-player-repeat-inactive,
+    .mini-player-shuffle-inactive {{
         color: alpha({fg_hex}, 0.45);
         opacity: 0.6;
     }}
@@ -271,11 +275,13 @@ def reset_theme(display, theme_provider):
         border: none;
         outline: none;
     }
-    .mini-player-repeat-active {
+    .mini-player-repeat-active,
+    .mini-player-shuffle-active {
         color: @accent_bg_color;
         opacity: 1.0;
     }
-    .mini-player-repeat-inactive {
+    .mini-player-repeat-inactive,
+    .mini-player-shuffle-inactive {
         color: alpha(@window_fg_color, 0.45);
         opacity: 0.6;
     }

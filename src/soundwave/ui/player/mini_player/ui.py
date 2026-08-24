@@ -4,7 +4,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Gtk, Pango
 
 
-def build_mini_player_ui(window, player, on_seek_callback, on_repeat_callback, on_restore_callback):
+def build_mini_player_ui(window, player, on_seek_callback, on_repeat_callback, on_shuffle_callback, on_restore_callback):
     window._overlay = Gtk.Overlay()
     window._overlay.set_hexpand(True)
     window._overlay.set_vexpand(True)
@@ -94,9 +94,15 @@ def build_mini_player_ui(window, player, on_seek_callback, on_repeat_callback, o
     right_column.append(top_row)
 
     # Media Control Buttons
-    controls_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
+    controls_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
     controls_row.set_halign(Gtk.Align.START)
     controls_row.set_valign(Gtk.Align.CENTER)
+
+    window._shuffle_btn = Gtk.Button.new_from_icon_name("media-playlist-shuffle-symbolic")
+    window._shuffle_btn.set_css_classes(["flat", "circular", "mini-player-ctrl-btn"])
+    window._shuffle_btn.set_size_request(30, 30)
+    window._shuffle_btn.connect("clicked", on_shuffle_callback)
+    controls_row.append(window._shuffle_btn)
 
     window._prev_button = Gtk.Button.new_from_icon_name("media-skip-backward-symbolic")
     window._prev_button.set_css_classes(["flat", "circular", "mini-player-ctrl-btn"])
@@ -118,7 +124,7 @@ def build_mini_player_ui(window, player, on_seek_callback, on_repeat_callback, o
 
     window._repeat_btn = Gtk.Button.new_from_icon_name("media-playlist-repeat-symbolic")
     window._repeat_btn.set_css_classes(["flat", "circular", "mini-player-ctrl-btn"])
-    window._repeat_btn.set_size_request(32, 32)
+    window._repeat_btn.set_size_request(30, 30)
     window._repeat_btn.connect("clicked", on_repeat_callback)
     controls_row.append(window._repeat_btn)
     

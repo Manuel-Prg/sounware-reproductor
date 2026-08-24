@@ -3,30 +3,62 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Gtk, Adw, Pango, GLib
 
+import math
 import threading
 from pathlib import Path
-from typing import Optional
+from typing import Optional, Callable
 
 from soundwave.library.lyrics.lyrics import get_lyrics, LyricsLine
 from soundwave.library.database.database import Song
 from soundwave.ui.components.utils import clear_container
+
+SeekCallback = Callable[[int], None]
 
 
 class LyricsView(Gtk.Box):
     def __init__(self):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         self._lyrics: list[LyricsLine] = []
-        self._labels: list[Gtk.Label] = []      # referencia directa, sin iterar FlowBox
+        self._labels: list[Gtk.Label] = []
         self._song: Optional[Song] = None
         self._current_index = -1
         self._loading = False
-        self._first_update = True  # Para sincronización inicial
+        self._first_update = True
+        self._seek_cb: Optional[SeekCallback] = None
+        self._scroll_anim_id = 0
         self._setup_ui()
 
+    def set_seek_callback(self, cb: SeekCallback):
+        self._seek_cb = cb
+
     def _setup_ui(self):
-        scrolled = Gtk.ScrolledWindow()
-        scrolled.set_vexpand(True)
-        scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
+        # Header / Status bar
+        self._header_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        self._header_box.set_margin_start(16)
+        self._header_box.set_margin_end(16)
+        self._header_box.set_margin_top(8)
+        self._header_box.set_margin_bottom(4)
+
+        self._status_label = Gtk.Label(label="")
+        self._status_label.set_hexpand(True)
+        self._status_label.set_xalign(0)
+        self._status_label.set_css_classes(["caption"])
+        self._status_label.set_opacity(0.7)
+        self._header_box.append(self._status_label)
+
+        self._reload_btn = Gtk.Button.new_from_icon_name("view-refresh-symbolic")
+        self._reload_btn.set_css_classes(["flat", "circular"])
+        self._reload_btn.set_tooltip_text("Buscar letras en línea")
+        self._reload_btn.set_visible(False)
+        self._reload_btn.connect("clicked", lambda b: self._on_reload_clicked())
+        self._header_box.append(self._reload_btn)
+
+        self.append(self._header_box)
+
+        # Scrolled window
+        self._scrolled = Gtk.ScrolledWindow()
+        self._scrolled.set_vexpand(True)
+        self._scrolled.set_policy(Gtk.PolicyType.NEVER, Gtk.PolicyType.AUTOMATIC)
 
         self._flow = Gtk.FlowBox()
         self._flow.set_max_children_per_line(1)
@@ -34,13 +66,13 @@ class LyricsView(Gtk.Box):
         self._flow.set_selection_mode(Gtk.SelectionMode.NONE)
         self._flow.set_halign(Gtk.Align.CENTER)
         self._flow.set_valign(Gtk.Align.START)
-        self._flow.set_row_spacing(8)
-        self._flow.set_margin_top(24)
-        self._flow.set_margin_bottom(24)
-        self._flow.set_margin_start(32)
-        self._flow.set_margin_end(32)
-        scrolled.set_child(self._flow)
-        self.append(scrolled)
+        self._flow.set_row_spacing(10)
+        self._flow.set_margin_top(20)
+        self._flow.set_margin_bottom(20)
+        self._flow.set_margin_start(24)
+        self._flow.set_margin_end(24)
+        self._scrolled.set_child(self._flow)
+        self.append(self._scrolled)
 
         self._placeholder = Gtk.Label(label="Selecciona una canción\npara ver su letra")
         self._placeholder.set_halign(Gtk.Align.CENTER)
@@ -50,18 +82,29 @@ class LyricsView(Gtk.Box):
         self._placeholder.set_opacity(0.6)
         self.append(self._placeholder)
 
-    def load_song(self, song: Song):
-        if self._loading:
+    def load_song(self, song: Optional[Song], force_reload: bool = False):
+        if not song:
+            self._clear_lyrics()
+            self._placeholder.set_label("Selecciona una canción\npara ver su letra")
+            self._placeholder.set_visible(True)
+            self._status_label.set_text("")
+            self._reload_btn.set_visible(False)
             return
+
+        if self._loading and not force_reload:
+            return
+
         self._song = song
         self._clear_lyrics()
         self._placeholder.set_label("Cargando letras...")
         self._placeholder.set_visible(True)
+        self._status_label.set_text("Buscando letras...")
+        self._reload_btn.set_visible(False)
         self._loading = True
 
-        artist   = song.display_artist
-        title    = song.display_title
-        album    = song.display_album
+        artist = song.display_artist
+        title = song.display_title
+        album = song.display_album
         duration = int(song.duration)
         song_path = Path(song.filepath) if song.filepath else None
 
@@ -71,22 +114,46 @@ class LyricsView(Gtk.Box):
 
         threading.Thread(target=fetch, daemon=True).start()
 
+    def _on_reload_clicked(self):
+        if self._song:
+            # Forzar eliminación de caché local si existe y recargar
+            from soundwave.library.lyrics.lyrics import _get_cache_key, CACHE_DIR
+            cache_key = _get_cache_key(self._song.display_artist, self._song.display_title,
+                                       Path(self._song.filepath) if self._song.filepath else None)
+            target = CACHE_DIR / f"{cache_key}.lrc"
+            if target.exists():
+                try:
+                    target.unlink()
+                except Exception:
+                    pass
+            self.load_song(self._song, force_reload=True)
+
     def _on_lyrics_loaded(self, lyrics: list[LyricsLine]):
         self._loading = False
         self._lyrics = lyrics
-        self._first_update = True  # Resetear para la próxima sincronización
+        self._first_update = True
+        self._reload_btn.set_visible(True)
+
         if not self._lyrics:
+            self._status_label.set_text("Sin letras")
             self._placeholder.set_label("No se encontraron letras\npara esta canción")
             self._placeholder.set_visible(True)
             return
 
+        is_synced = any(l.timestamp_ms > 0 for l in self._lyrics)
+        if is_synced:
+            self._status_label.set_text("🎵 Letras sincronizadas")
+        else:
+            self._status_label.set_text("📄 Letras estáticas")
+
         self._placeholder.set_visible(False)
+
         for i, line in enumerate(self._lyrics):
             label = Gtk.Label()
-            label.set_text(line.text)  # set_text escapa automáticamente &, <, > — nunca usar label= con texto de usuario
+            label.set_text(line.text)
             label.set_wrap(True)
             label.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
-            label.set_max_width_chars(40)
+            label.set_max_width_chars(44)
             label.set_xalign(0.5)
             label.set_yalign(0.5)
             label.set_halign(Gtk.Align.CENTER)
@@ -94,18 +161,29 @@ class LyricsView(Gtk.Box):
             label.set_justify(Gtk.Justification.CENTER)
             label.set_hexpand(True)
             label.set_css_classes(["lyrics-line", "lyrics-line-inactive"])
+
+            # Agregar controlador de clic para saltar (seek) al timestamp de la línea
+            if is_synced:
+                click_gesture = Gtk.GestureClick.new()
+                ts = line.timestamp_ms
+                click_gesture.connect("pressed", lambda g, n, x, y, target_ts=ts: self._on_line_clicked(target_ts))
+                label.add_controller(click_gesture)
+                label.set_cursor_from_name("pointer")
+
             self._flow.append(label)
-            self._labels.append(label)  # guardar referencia directa
+            self._labels.append(label)
+
+    def _on_line_clicked(self, timestamp_ms: int):
+        if self._seek_cb and timestamp_ms >= 0:
+            self._seek_cb(timestamp_ms)
 
     def update_position(self, position_ms: int):
         if not self._lyrics:
             return
 
-        # Buscar el índice activo
         if self._first_update:
-            # Primera actualización: encontrar la línea más cercana para sincronización inicial
             idx = -1
-            min_diff = float('inf')
+            min_diff = float("inf")
             for i, line in enumerate(self._lyrics):
                 diff = abs(position_ms - line.timestamp_ms)
                 if diff < min_diff:
@@ -113,7 +191,6 @@ class LyricsView(Gtk.Box):
                     idx = i
             self._first_update = False
         else:
-            # Actualizaciones subsiguientes: usar última línea menor o igual para evitar saltos prematuros
             idx = -1
             for i, line in enumerate(self._lyrics):
                 if position_ms >= line.timestamp_ms:
@@ -123,36 +200,76 @@ class LyricsView(Gtk.Box):
             return
         self._current_index = idx
 
-        # BUG FIX: FlowBox no es iterable con for child in self._flow.
-        # Usar la lista _labels que construimos al cargar.
         for i, label in enumerate(self._labels):
             if i == idx:
                 label.set_css_classes(["lyrics-line", "lyrics-line-active"])
             else:
                 label.set_css_classes(["lyrics-line", "lyrics-line-inactive"])
 
-        # Auto-scroll a la línea activa
         if 0 <= idx < len(self._labels):
             self._scroll_to_label(self._labels[idx])
 
     def _scroll_to_label(self, label: Gtk.Label):
-        """Centra el scroll en la línea activa."""
+        """Centra el scroll en la línea activa con animación suave."""
         def do_scroll():
-            # FlowBoxChild envuelve el label; necesitamos el child del FlowBox
+            if not label or not label.get_mapped():
+                return
             child = label.get_parent()  # FlowBoxChild
-            if child is None:
+            if child is None or not child.get_mapped():
                 return
-            adj = self.get_first_child()  # ScrolledWindow
-            if not isinstance(adj, Gtk.ScrolledWindow):
+            adj = self._scrolled.get_vadjustment()
+            if adj is None:
                 return
-            vadj = adj.get_vadjustment()
             alloc = child.get_allocation()
-            page = vadj.get_page_size()
-            target = alloc.y - (page / 2) + (alloc.height / 2)
-            vadj.set_value(max(0, min(target, vadj.get_upper() - page)))
+            if alloc.height <= 0:
+                return
+            page = adj.get_page_size()
+            upper = adj.get_upper()
+            max_bound = max(0.0, upper - page)
+            target_value = max(0.0, min(alloc.y - (page / 2.0) + (alloc.height / 2.0), max_bound))
+            self._animate_scroll_to(target_value)
+
         GLib.idle_add(do_scroll)
 
+    def _animate_scroll_to(self, target_value: float):
+        adj = self._scrolled.get_vadjustment()
+        if not adj:
+            return
+        start_value = adj.get_value()
+        page = adj.get_page_size()
+        upper = adj.get_upper()
+        max_bound = max(0.0, upper - page)
+        target_value = max(0.0, min(target_value, max_bound))
+
+        if abs(start_value - target_value) < 1.0:
+            adj.set_value(target_value)
+            return
+
+        if self._scroll_anim_id:
+            GLib.source_remove(self._scroll_anim_id)
+            self._scroll_anim_id = 0
+
+        steps = 14
+        step_count = 0
+
+        def step():
+            nonlocal step_count
+            step_count += 1
+            t = step_count / steps
+            ease = 1.0 - math.pow(1.0 - t, 3)  # Ease-out cubic
+            current = start_value + (target_value - start_value) * ease
+            adj.set_value(current)
+            if step_count >= steps:
+                self._scroll_anim_id = 0
+                return GLib.SOURCE_REMOVE
+            return GLib.SOURCE_CONTINUE
+
+        self._scroll_anim_id = GLib.timeout_add(16, step)
+
     def _clear_lyrics(self):
+        if self._scroll_anim_id:
+            GLib.source_remove(self._scroll_anim_id)
+            self._scroll_anim_id = 0
         clear_container(self._flow)
         self._lyrics = []
         self._labels = []

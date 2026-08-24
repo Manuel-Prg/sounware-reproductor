@@ -100,6 +100,7 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         self._lyrics_view = LyricsView()
         self._lyrics_view.set_visible(False)
         self._lyrics_view.set_size_request(-1, 320)
+        self._lyrics_view.set_seek_callback(self._on_lyrics_seek)
         self._main_box.append(self._lyrics_view)
 
         # Mini player (hidden initially)
@@ -248,7 +249,7 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
 
     def _on_player_position_changed(self, pos):
         if self._lyrics_view.get_visible():
-            self._lyrics_view.update_position(pos.current_seconds * 1000)
+            self._lyrics_view.update_position(int(pos.current // 1_000_000))
         self._check_scrobble(pos)
 
     def _check_scrobble(self, pos):
@@ -279,7 +280,9 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         if hasattr(self, "_window_bg_picture"):
             if art_path and art_path.exists():
                 try:
-                    texture = Gdk.Texture.new_from_filename(str(art_path))
+                    from gi.repository import GdkPixbuf
+                    pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(art_path), 160, 160, True)
+                    texture = Gdk.Texture.new_for_pixbuf(pixbuf)
                     self._window_bg_picture.set_paintable(texture)
                 except Exception as e:
                     print(f"[Window] Error cargando fondo borroso: {e}")
@@ -404,6 +407,10 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         self._lyrics_view.set_visible(visible)
         if visible and self.player.get_current_song():
             self._lyrics_view.load_song(self.player.get_current_song())
+
+    def _on_lyrics_seek(self, timestamp_ms: int):
+        if self.player:
+            self.player.seek(int(timestamp_ms) * 1_000_000)
 
     # --- Equalizer ---
     def _on_show_equalizer(self):
@@ -535,13 +542,13 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         toast.set_button_label("Instalar")
 
         def on_install_toast_clicked(toast):
-            import subprocess
             try:
-                root_dir = Path(__file__).resolve().parents[4]
-                script = root_dir / "instalar-plasmoid.sh"
-                if script.exists():
-                    subprocess.run(["bash", str(script)], check=True)
+                from soundwave.services.plasmoid_installer import install_plasmoid
+                ok, msg = install_plasmoid()
+                if ok:
                     self.add_toast("Widget instalado. Agrégalo desde 'Añadir Widgets' en KDE.")
+                else:
+                    print(f"[Plasma Widget] Error al instalar: {msg}")
                 save_setting("plasma_widget_prompted", True)
             except Exception as e:
                 print(f"[Plasma Widget] Error al instalar: {e}")

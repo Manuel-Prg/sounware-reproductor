@@ -635,18 +635,26 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
             self._timer_id = None
 
     def _animate_step(self) -> bool:
+        if not self._is_visible:
+            return True
         decay_rate = 0.05
+        changed = False
         for i in range(len(self._current_values)):
             target = self._target_values[i]
             current = self._current_values[i]
             if target > current:
-                self._current_values[i] += (target - current) * 0.35
+                new_val = current + (target - current) * 0.35
             else:
-                self._current_values[i] = max(target, current - decay_rate)
-        if self._drawing_area:
-            self._drawing_area.queue_draw()
-        else:
-            self._update_fallback_bars()
+                new_val = max(target, current - decay_rate)
+            if abs(new_val - current) > 0.001:
+                changed = True
+            self._current_values[i] = new_val
+
+        if changed or self._show_discography:
+            if self._drawing_area:
+                self._drawing_area.queue_draw()
+            else:
+                self._update_fallback_bars()
         return True
 
     def on_show(self):

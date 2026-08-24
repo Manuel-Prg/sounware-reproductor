@@ -233,31 +233,43 @@ class MprisService(dbus.service.Object):
     def _resolve_art_url(self, song) -> Optional[str]:
         """
         Intenta localizar la carátula del álbum en este orden:
-        1. /tmp/soundwave_art/<song_id>.jpg  (exportada por el scanner)
-        2. cover.jpg / folder.jpg / artwork.jpg junto al archivo de audio
-        3. Cualquier .jpg/.png en la misma carpeta
+        1. Cache principal de Soundwave (~/.cache/soundwave/album_art/<song_id>.*)
+        2. /tmp/soundwave_art/<song_id>.jpg
+        3. cover.jpg / folder.jpg / artwork.jpg junto al archivo de audio
+        4. Cualquier .jpg/.png en la misma carpeta
         """
         import os
         from pathlib import Path
 
-        # 1. Carátula exportada por el library scanner
-        cached = Path(f"/tmp/soundwave_art/{song.id}.jpg")
-        if cached.exists():
-            return cached.as_uri()
+        if not song or not song.id:
+            return None
 
-        # 2 y 3. Buscar en la carpeta del archivo
-        audio_dir = Path(song.filepath).parent
-        for name in ("cover.jpg", "cover.png", "folder.jpg", "folder.png",
-                     "artwork.jpg", "artwork.png", "front.jpg", "front.png"):
-            candidate = audio_dir / name
-            if candidate.exists():
-                return candidate.as_uri()
+        # 1. Caché oficial de Soundwave
+        cache_dir = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "soundwave" / "album_art"
+        for ext in (".jpg", ".png", ".jpeg", ".webp"):
+            cached_art = cache_dir / f"{song.id}{ext}"
+            if cached_art.exists():
+                return cached_art.as_uri()
 
-        # Cualquier imagen en la carpeta (primer resultado)
-        for ext in ("*.jpg", "*.jpeg", "*.png"):
-            matches = list(audio_dir.glob(ext))
-            if matches:
-                return matches[0].as_uri()
+        # 2. Carátula temporal en /tmp
+        cached_tmp = Path(f"/tmp/soundwave_art/{song.id}.jpg")
+        if cached_tmp.exists():
+            return cached_tmp.as_uri()
+
+        # 3 y 4. Buscar en la carpeta del archivo de audio
+        if song.filepath:
+            audio_dir = Path(song.filepath).parent
+            if audio_dir.exists():
+                for name in ("cover.jpg", "cover.png", "folder.jpg", "folder.png",
+                             "artwork.jpg", "artwork.png", "front.jpg", "front.png"):
+                    candidate = audio_dir / name
+                    if candidate.exists():
+                        return candidate.as_uri()
+
+                for ext in ("*.jpg", "*.jpeg", "*.png"):
+                    matches = list(audio_dir.glob(ext))
+                    if matches:
+                        return matches[0].as_uri()
 
         return None
 
@@ -282,6 +294,8 @@ class MprisService(dbus.service.Object):
         self._emit_changed(MPRIS_PLAYER_IFACE, {
             "Metadata":       props["Metadata"],
             "PlaybackStatus": props["PlaybackStatus"],
+            "LoopStatus":     props["LoopStatus"],
+            "Shuffle":        props["Shuffle"],
             "CanPlay":        True,
             "CanPause":       True,
         })

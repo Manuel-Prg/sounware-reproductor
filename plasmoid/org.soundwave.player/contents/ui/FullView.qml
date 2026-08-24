@@ -20,6 +20,8 @@ Item {
     property string albumName: (player && player.albumName) ? player.albumName : ""
     property string artUrlString: (player && player.artUrlString) ? player.artUrlString : ""
     property bool isPlaying: player ? (player.playbackStatus === Mpris.PlaybackStatus.Playing || player.playbackStatus === 1) : false
+    property bool isShuffle: (player && player.container && player.container.Shuffle !== undefined) ? player.container.Shuffle : false
+    property string loopStatus: (player && player.container && player.container.LoopStatus !== undefined) ? player.container.LoopStatus : "None"
 
     property double currentPosition: 0
 
@@ -55,6 +57,27 @@ Item {
     function triggerRaise() {
         if (!player || !player.container) return;
         if (typeof player.container.Raise === "function") player.container.Raise();
+    }
+
+    function triggerShuffle() {
+        if (!player || !player.container) return;
+        if ("Shuffle" in player.container) {
+            player.container.Shuffle = !player.container.Shuffle;
+        }
+    }
+
+    function triggerRepeat() {
+        if (!player || !player.container) return;
+        if ("LoopStatus" in player.container) {
+            var current = player.container.LoopStatus || "None";
+            if (current === "None") {
+                player.container.LoopStatus = "Playlist";
+            } else if (current === "Playlist") {
+                player.container.LoopStatus = "Track";
+            } else {
+                player.container.LoopStatus = "None";
+            }
+        }
     }
 
     // Timer to smoothly advance progress every second while playing
@@ -216,7 +239,10 @@ Item {
 
             PlasmaComponents.ToolButton {
                 icon.name: "media-playlist-shuffle"
-                opacity: 0.4
+                opacity: fullRoot.isShuffle ? 1.0 : 0.4
+                onClicked: fullRoot.triggerShuffle()
+                PlasmaComponents.ToolTip.text: fullRoot.isShuffle ? "Aleatorio activado" : "Aleatorio desactivado"
+                PlasmaComponents.ToolTip.visible: hovered
             }
 
             PlasmaComponents.ToolButton {
@@ -246,8 +272,11 @@ Item {
             }
 
             PlasmaComponents.ToolButton {
-                icon.name: "media-playlist-repeat"
-                opacity: 0.4
+                icon.name: fullRoot.loopStatus === "Track" ? "media-playlist-repeat-song" : "media-playlist-repeat"
+                opacity: fullRoot.loopStatus !== "None" ? 1.0 : 0.4
+                onClicked: fullRoot.triggerRepeat()
+                PlasmaComponents.ToolTip.text: fullRoot.loopStatus === "Track" ? "Repetir una canción" : (fullRoot.loopStatus === "Playlist" ? "Repetir lista" : "Repetición desactivada")
+                PlasmaComponents.ToolTip.visible: hovered
             }
         }
 

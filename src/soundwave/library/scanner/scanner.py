@@ -22,8 +22,9 @@ class MusicScanner:
 
     def scan_directories(self, directories: list[Path],
                          progress_cb: Optional[ProgressCallback] = None,
-                         max_workers: int = 4) -> tuple[int, int]:
+                         max_workers: Optional[int] = None) -> tuple[int, int]:
         self._cancelled = False
+        workers = max_workers or max(4, os.cpu_count() or 4)
         all_files: list[Path] = []
         for directory in directories:
             if directory.exists():
@@ -44,7 +45,7 @@ class MusicScanner:
         if progress_cb:
             progress_cb(0, total, f"Escaneando {total} archivos...")
 
-        with ThreadPoolExecutor(max_workers=max_workers) as executor:
+        with ThreadPoolExecutor(max_workers=workers) as executor:
             fut_to_path = {
                 executor.submit(self._process_file, f): f
                 for f in music_files

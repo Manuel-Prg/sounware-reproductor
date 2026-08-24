@@ -22,6 +22,9 @@ Item {
             }
         }
 
+        PlasmaComponents.ToolTip.text: (player && player.trackTitle) ? (player.trackTitle + (player.artistName ? " - " + player.artistName : "")) : "Soundwave"
+        PlasmaComponents.ToolTip.visible: containsMouse
+
         Item {
             anchors.fill: parent
             anchors.margins: 4

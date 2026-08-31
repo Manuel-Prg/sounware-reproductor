@@ -149,8 +149,11 @@ class WindowSidebarMixin:
                 try:
                     texture = Gdk.Texture.new_from_filename(str(art_path))
                     self._sidebar_bg_picture.set_paintable(texture)
+                    self._sidebar_bg_picture.set_visible(True)
                 except Exception:
                     self._sidebar_bg_picture.set_paintable(None)
+                    self._sidebar_bg_picture.set_visible(False)
             else:
                 self._sidebar_bg_picture.set_paintable(None)
+                self._sidebar_bg_picture.set_visible(False)
 

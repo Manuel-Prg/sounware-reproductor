@@ -264,7 +264,7 @@ class OnboardingWindow(Adw.Window):
         # Description
         desc = Gtk.Label()
         desc.set_markup(
-            "Selecciona la carpeta raíz donde almacenas tus archivos de audio. "
+            "Selecciona una o más carpetas donde almacenas tus archivos de audio. "
             "Soundwave los importará y organizará automáticamente por artistas, álbumes y géneros."
         )
         desc.set_halign(Gtk.Align.CENTER)
@@ -281,7 +281,7 @@ class OnboardingWindow(Adw.Window):
         box.append(self.folder_status_lbl)
 
         # Add Folder Button
-        add_btn = Gtk.Button(label="Añadir carpeta de música...")
+        add_btn = Gtk.Button(label="Añadir carpeta(s) de música...")
         add_btn.set_halign(Gtk.Align.CENTER)
         add_btn.add_css_class("suggested-action")
         add_btn.connect("clicked", self._on_add_folder_clicked)

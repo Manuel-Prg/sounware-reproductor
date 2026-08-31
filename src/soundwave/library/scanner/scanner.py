@@ -43,36 +43,77 @@ class MusicScanner:
             return added, skipped
 
         if progress_cb:
-            progress_cb(0, total, f"Escaneando {total} archivos...")
+            progress_cb(0, total, f"Analizando {total} archivos...")
+
+        existing_stats = self.db.get_file_stats_map()
+        files_to_process = []
+        for f in music_files:
+            str_path = str(f)
+            if str_path in existing_stats:
+                try:
+                    st = f.stat()
+                    mod_at, size = existing_stats[str_path]
+                    if abs(st.st_mtime - mod_at) < 1.0 and st.st_size == size:
+                        skipped += 1
+                        continue
+                except OSError:
+                    pass
+            files_to_process.append(f)
+
+        if not files_to_process:
+            if progress_cb:
+                progress_cb(total, total, f"Sin cambios: {skipped} omitidos/inalterados")
+            return added, skipped
+
+        if progress_cb:
+            progress_cb(skipped, total, f"Procesando {len(files_to_process)} archivos nuevos/modificados...")
+
+        songs_to_insert: list[Song] = []
+        batch_size = 200
 
         with ThreadPoolExecutor(max_workers=workers) as executor:
             fut_to_path = {
-                executor.submit(self._process_file, f): f
-                for f in music_files
+                executor.submit(read_metadata, str(f)): f
+                for f in files_to_process
             }
-            done_count = 0
+            done_count = skipped
             for future in as_completed(fut_to_path):
                 if self._cancelled:
                     executor.shutdown(wait=False)
-                    return added, skipped
+                    break
                 done_count += 1
                 try:
-                    result = future.result(timeout=120)
+                    song = future.result(timeout=120)
+                    if song:
+                        songs_to_insert.append(song)
+                    else:
+                        skipped += 1
                 except Exception as e:
-                    print(f"[Scanner] Error procesando archivo: {e}")
-                    result = "skipped"
-                if isinstance(result, tuple) and result[0] == "added":
-                    added += 1
-                elif result == "added":
-                    added += 1
-                elif result == "skipped":
+                    print(f"[Scanner] Error leyendo metadatos: {e}")
                     skipped += 1
+
+                if len(songs_to_insert) >= batch_size:
+                    batch = songs_to_insert[:]
+                    songs_to_insert.clear()
+                    try:
+                        ids = self.db.add_songs_batch(batch)
+                        added += len(ids)
+                    except Exception as e:
+                        print(f"[Scanner] Error guardando lote en BD: {e}")
+
                 if progress_cb:
                     path = fut_to_path[future]
                     progress_cb(done_count, total, f"Procesando: {path.name}")
 
+        if songs_to_insert and not self._cancelled:
+            try:
+                ids = self.db.add_songs_batch(songs_to_insert)
+                added += len(ids)
+            except Exception as e:
+                print(f"[Scanner] Error guardando lote final en BD: {e}")
+
         if progress_cb:
-            progress_cb(total, total, f"Completado: {added} añadidas, {skipped} omitidas")
+            progress_cb(total, total, f"Completado: {added} añadidos/actualizados, {skipped} omitidos")
 
         return added, skipped
 
@@ -94,9 +135,45 @@ class MusicScanner:
         return song
 
     def remove_missing_files(self) -> int:
+        from soundwave.library.config.config import load_settings
+        settings = load_settings()
+        raw_dirs = settings.get("music_directories", [])
+
+        configured_dirs = []
+        for d in raw_dirs:
+            try:
+                configured_dirs.append((Path(d), Path(d).resolve(strict=False)))
+            except Exception:
+                configured_dirs.append((Path(d), Path(d)))
+
         removed = 0
         for song in self.db.get_all_songs():
-            if not Path(song.filepath).exists():
+            song_path = Path(song.filepath)
+            try:
+                resolved_song_path = song_path.resolve(strict=False)
+            except Exception:
+                resolved_song_path = song_path
+
+            # Si la carpeta contenedora o el directorio raíz no existe (ej. USB sin montar), NO eliminar
+            if not song_path.parent.exists():
+                continue
+
+            belongs_to_config = False
+            root_dir_exists = False
+            for orig_d, res_d in configured_dirs:
+                try:
+                    resolved_song_path.relative_to(res_d)
+                    belongs_to_config = True
+                    if orig_d.exists() or res_d.exists():
+                        root_dir_exists = True
+                    break
+                except ValueError:
+                    pass
+
+            if belongs_to_config and not root_dir_exists:
+                continue
+
+            if not song_path.exists():
                 self.db.remove_song(song.id)
                 removed += 1
         return removed

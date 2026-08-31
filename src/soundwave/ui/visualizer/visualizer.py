@@ -174,11 +174,24 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
         labels_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         labels_box.set_halign(Gtk.Align.CENTER)
 
+        title_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        title_row.set_halign(Gtk.Align.CENTER)
+        title_row.set_valign(Gtk.Align.CENTER)
+
         self._title_label = Gtk.Label(label="Sin reproducción")
         self._title_label.set_ellipsize(Pango.EllipsizeMode.END)
         self._title_label.set_max_width_chars(30)
         self._title_label.add_css_class("visualizer-title")
-        labels_box.append(self._title_label)
+        title_row.append(self._title_label)
+
+        self._fav_btn = Gtk.Button.new_from_icon_name("emblem-favorite-symbolic")
+        self._fav_btn.set_valign(Gtk.Align.CENTER)
+        self._fav_btn.set_css_classes(["flat", "circular", "song-fav-inactive"])
+        self._fav_btn.set_tooltip_text("Añadir a favoritos")
+        self._fav_btn.connect("clicked", self._on_fav_clicked)
+        title_row.append(self._fav_btn)
+
+        labels_box.append(title_row)
 
         self._artist_label = Gtk.Label(label="")
         self._artist_label.set_ellipsize(Pango.EllipsizeMode.END)
@@ -310,13 +323,56 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
             bar_h = max(2.0, val * max_h)
             bar_fill.set_size_request(max(1, int(bar_width)), int(bar_h))
 
+    def _update_fav_btn_state(self, song: Optional[Song]):
+        if not hasattr(self, "_fav_btn") or self._fav_btn is None:
+            return
+        if not song or not song.id:
+            self._fav_btn.set_sensitive(False)
+            self._fav_btn.remove_css_class("song-fav-active")
+            self._fav_btn.add_css_class("song-fav-inactive")
+            return
+
+        self._fav_btn.set_sensitive(True)
+        if song.rating >= 4:
+            self._fav_btn.remove_css_class("song-fav-inactive")
+            self._fav_btn.add_css_class("song-fav-active")
+            self._fav_btn.set_tooltip_text("Quitar de favoritos")
+        else:
+            self._fav_btn.remove_css_class("song-fav-active")
+            self._fav_btn.add_css_class("song-fav-inactive")
+            self._fav_btn.set_tooltip_text("Añadir a favoritos")
+
+    def _on_fav_clicked(self, btn):
+        song = self._player.get_current_song()
+        if not song or not self.db:
+            return
+
+        if song.rating >= 4:
+            self.db.update_rating(song.id, 0)
+            song.rating = 0
+        else:
+            self.db.update_rating(song.id, 5)
+            song.rating = 5
+
+        self._update_fav_btn_state(song)
+
+        native = self.get_native()
+        if native:
+            if hasattr(native, "_player_bar") and native._player_bar:
+                native._player_bar._update_fav_btn_state(song)
+            if hasattr(native, "_refresh_library"):
+                GLib.idle_add(native._refresh_library)
+
     def update_song(self, song: Optional[Song]):
+        self._update_fav_btn_state(song)
         if not song:
             self._title_label.set_text("Sin reproducción")
             self._artist_label.set_text("")
             self._audio_info_label.set_text("")
             self._art_picture.set_paintable(None)
             self._bg_picture.set_paintable(None)
+            self._art_picture.set_visible(False)
+            self._bg_picture.set_visible(False)
             self._bg_color = (0.05, 0.05, 0.05)
             self._accent_color = (0.11, 0.73, 0.33)
             self._fg_color = (0.8, 0.8, 0.8)
@@ -339,15 +395,22 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
             try:
                 self._art_picture.set_filename(str(art_path))
                 self._bg_picture.set_filename(str(art_path))
+                self._art_picture.set_visible(True)
+                self._bg_picture.set_visible(True)
                 bg_hex, accent_hex, fg_hex = get_theme_colors_from_art(art_path)
                 self._bg_color = hex_to_rgb(bg_hex)
                 self._accent_color = hex_to_rgb(accent_hex)
                 self._fg_color = hex_to_rgb(fg_hex)
             except Exception:
-                pass
+                self._art_picture.set_paintable(None)
+                self._bg_picture.set_paintable(None)
+                self._art_picture.set_visible(False)
+                self._bg_picture.set_visible(False)
         else:
             self._art_picture.set_paintable(None)
             self._bg_picture.set_paintable(None)
+            self._art_picture.set_visible(False)
+            self._bg_picture.set_visible(False)
             self._bg_color = (0.05, 0.05, 0.05)
             self._accent_color = (0.11, 0.73, 0.33)
             self._fg_color = (0.8, 0.8, 0.8)
@@ -498,6 +561,8 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
             
             for i in range(num_bars):
                 val = self._current_values[i]
+                if not isinstance(val, (int, float)) or not math.isfinite(val) or val < 0.0:
+                    val = 0.0
                 h = val * max_h
                 if h < 2.0:
                     h = 2.0
@@ -511,6 +576,9 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
                 x2 = cx + (r_base + h) * cos_t
                 y2 = cy + (r_base + h) * sin_t
                 
+                if not (math.isfinite(x1) and math.isfinite(y1) and math.isfinite(x2) and math.isfinite(y2)):
+                    continue
+
                 cr.move_to(x1, y1)
                 cr.line_to(x2, y2)
                 cr.stroke()
@@ -551,10 +619,13 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
             cr.move_to(0, baseline)
             for i in range(num_bars):
                 val = values[i]
+                if not isinstance(val, (int, float)) or not math.isfinite(val) or val < 0.0:
+                    val = 0.0
                 bar_h = val * max_h
                 x = spacing + i * (bar_width + spacing) + bar_width / 2.0
                 y = baseline - bar_h
-                cr.line_to(x, y)
+                if math.isfinite(x) and math.isfinite(y):
+                    cr.line_to(x, y)
             # End at right baseline
             cr.line_to(width, baseline)
             cr.close_path()
@@ -580,6 +651,8 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
             block_spacing = 2.0
             for i in range(num_bars):
                 val = values[i]
+                if not isinstance(val, (int, float)) or not math.isfinite(val) or val < 0.0:
+                    val = 0.0
                 bar_h = val * max_h
                 num_blocks = int(bar_h / (block_h + block_spacing))
                 if num_blocks < 1:
@@ -587,6 +660,8 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
                 x = spacing + i * (bar_width + spacing)
                 for b in range(num_blocks):
                     y = baseline - b * (block_h + block_spacing) - block_h
+                    if not math.isfinite(x) or not math.isfinite(y) or not math.isfinite(bar_width) or bar_width <= 0.0:
+                        continue
                     if bar_width < 4.0:
                         cr.rectangle(x, y, bar_width, block_h)
                     else:
@@ -596,11 +671,15 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
             # Mode 0: Rounded Vertical Bars
             for i in range(num_bars):
                 val = values[i]
+                if not isinstance(val, (int, float)) or not math.isfinite(val) or val < 0.0:
+                    val = 0.0
                 bar_h = val * max_h
                 if bar_h < 2.0:
                     bar_h = 2.0
                 x = spacing + i * (bar_width + spacing)
                 y = baseline - bar_h
+                if not math.isfinite(x) or not math.isfinite(y) or not math.isfinite(bar_width) or not math.isfinite(bar_h) or bar_width <= 0.0 or bar_h <= 0.0:
+                    continue
                 if bar_width < 4.0:
                     cr.rectangle(x, y, bar_width, bar_h)
                 else:
@@ -636,7 +715,8 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
 
     def _animate_step(self) -> bool:
         if not self._is_visible:
-            return True
+            self._timer_id = None
+            return False
         decay_rate = 0.05
         changed = False
         for i in range(len(self._current_values)):

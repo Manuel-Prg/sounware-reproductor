@@ -16,9 +16,11 @@ def hex_to_rgb(hex_str: str, default: tuple[float, float, float] = (0.48, 0.28, 
 
 
 def draw_rounded_rect(cr, x, y, w, h, r):
-    if w < 1.0 or h < 1.0:
+    if not math.isfinite(x) or not math.isfinite(y) or not math.isfinite(w) or not math.isfinite(h) or not math.isfinite(r):
         return
-    r = min(r, w / 2.0, h / 2.0)
+    if w <= 0.0 or h <= 0.0:
+        return
+    r = max(0.0, min(r, w / 2.0, h / 2.0))
     if r < 0.5:
         cr.rectangle(x, y, w, h)
         return

@@ -10,7 +10,8 @@ from pathlib import Path
 
 class WindowLibraryScanMixin:
     def _setup_drag_drop(self):
-        drop_target = Gtk.DropTarget.new(Gio.File, Gdk.DragAction.COPY)
+        target_type = Gdk.FileList if hasattr(Gdk, "FileList") else Gio.File
+        drop_target = Gtk.DropTarget.new(target_type, Gdk.DragAction.COPY)
         drop_target.connect("accept", self._on_drag_accept)
         drop_target.connect("drop", self._on_drag_drop)
         self.add_controller(drop_target)
@@ -19,19 +20,36 @@ class WindowLibraryScanMixin:
         return True
 
     def _on_drag_drop(self, drop_target, value, x, y):
-        file = value
-        if not file:
+        if not value:
             return False
-        path = file.get_path()
-        if not path:
+        
+        gfiles = []
+        if hasattr(Gdk, "FileList") and isinstance(value, Gdk.FileList):
+            gfiles = value.get_files()
+        elif isinstance(value, Gio.File):
+            gfiles = [value]
+        
+        if not gfiles:
             return False
-        from pathlib import Path
-        p = Path(path)
-        if p.is_dir():
-            self._start_scan(p)
-        elif p.suffix.lower() in (".mp3", ".flac", ".ogg", ".m4a", ".wav", ".wma", ".opus"):
-            self._start_scan(p.parent)
-        return True
+        
+        directories = []
+        for file in gfiles:
+            path_str = file.get_path()
+            if not path_str:
+                continue
+            p = Path(path_str)
+            if p.is_dir():
+                if p not in directories:
+                    directories.append(p)
+            elif p.suffix.lower() in (".mp3", ".flac", ".ogg", ".m4a", ".wav", ".wma", ".opus"):
+                parent = p.parent
+                if parent not in directories:
+                    directories.append(parent)
+        
+        if directories:
+            self._start_scan(directories)
+            return True
+        return False
 
     def _check_library(self):
         stats = self.db.get_stats()
@@ -43,7 +61,7 @@ class WindowLibraryScanMixin:
     def _show_welcome_dialog(self):
         dialog = Adw.AlertDialog(
             heading="¡Bienvenido a Soundwave!",
-            body="Tu biblioteca está vacía. ¿Quieres escanear tu carpeta de música?",
+            body="Tu biblioteca está vacía. ¿Quieres escanear tus carpetas de música?",
         )
         dialog.add_response("cancel", "Ahora no")
         dialog.add_response("scan", "Escanear música")
@@ -58,11 +76,11 @@ class WindowLibraryScanMixin:
 
     def _show_scan_dialog(self):
         dialog = Adw.AlertDialog(
-            heading="Seleccionar carpeta",
-            body="Elige la carpeta donde tienes tu música.",
+            heading="Seleccionar carpeta(s)",
+            body="Elige una o más carpetas donde tengas tu música.",
         )
         dialog.add_response("cancel", "Cancelar")
-        dialog.add_response("browse", "Seleccionar carpeta")
+        dialog.add_response("browse", "Seleccionar carpeta(s)")
         dialog.set_response_appearance("browse", Adw.ResponseAppearance.SUGGESTED)
         dialog.connect("response", self._on_scan_response)
         dialog.present(self)
@@ -74,32 +92,60 @@ class WindowLibraryScanMixin:
     def _open_folder_picker(self):
         if hasattr(Gtk, "FileDialog"):
             dialog = Gtk.FileDialog.new()
-            dialog.set_title("Seleccionar carpeta de música")
+            dialog.set_title("Seleccionar carpeta(s) de música")
 
-            def on_folder_selected(dialog, result, *args):
+            def on_folders_selected(dialog, result, *args):
                 try:
-                    file = dialog.select_folder_finish(result)
-                    if file:
-                        self._start_scan(Path(file.get_path()))
+                    files_list = dialog.select_multiple_folders_finish(result)
+                    if files_list:
+                        paths = []
+                        for i in range(files_list.get_n_items()):
+                            gfile = files_list.get_item(i)
+                            if gfile and gfile.get_path():
+                                paths.append(Path(gfile.get_path()))
+                        if paths:
+                            self._start_scan(paths)
                 except GLib.Error as e:
-                    print("Selección de carpeta cancelada o fallida:", e)
+                    try:
+                        file = dialog.select_folder_finish(result)
+                        if file and file.get_path():
+                            self._start_scan([Path(file.get_path())])
+                    except Exception:
+                        print("Selección de carpetas cancelada o fallida:", e)
 
-            dialog.select_folder(self, None, on_folder_selected)
+            if hasattr(dialog, "select_multiple_folders"):
+                dialog.select_multiple_folders(self, None, on_folders_selected)
+            else:
+                def on_single_folder(dialog, result, *args):
+                    try:
+                        file = dialog.select_folder_finish(result)
+                        if file and file.get_path():
+                            self._start_scan([Path(file.get_path())])
+                    except GLib.Error as e:
+                        print("Selección de carpeta cancelada:", e)
+                dialog.select_folder(self, None, on_single_folder)
         else:
             dialog = Gtk.FileChooserNative.new(
-                title="Seleccionar carpeta de música",
+                title="Seleccionar carpeta(s) de música",
                 parent=self,
                 action=Gtk.FileChooserAction.SELECT_FOLDER,
                 accept_label="Seleccionar",
                 cancel_label="Cancelar"
             )
+            dialog.set_select_multiple(True)
             self._file_chooser = dialog
 
             def on_response(dialog, response_id):
                 if response_id == Gtk.ResponseType.ACCEPT:
-                    file = dialog.get_file()
-                    if file:
-                        self._start_scan(Path(file.get_path()))
+                    files_list = dialog.get_files()
+                    paths = []
+                    if files_list:
+                        for i in range(files_list.get_n_items()):
+                            gfile = files_list.get_item(i)
+                            if gfile and gfile.get_path():
+                                paths.append(Path(gfile.get_path()))
+                    if paths:
+                        self._start_scan(paths)
                 self._file_chooser = None
 
             dialog.connect("response", on_response)
@@ -109,21 +155,37 @@ class WindowLibraryScanMixin:
     _scan_background: bool = False   # True when the scan dialog was dismissed
     _scan_dialog = None
 
-    def _start_scan(self, directory: Path):
+    def _start_scan(self, directory: Path | list[Path]):
+        if isinstance(directory, Path):
+            directories = [directory]
+        else:
+            directories = list(directory)
+
+        if not directories:
+            return
+
         from soundwave.library.config.config import load_settings, save_setting
         settings = load_settings()
         dirs = settings.get("music_directories", [])
-        try:
-            dir_str = str(directory.resolve(strict=False))
-        except Exception:
-            dir_str = str(directory)
-        if dir_str not in dirs:
-            dirs.append(dir_str)
+        
+        added_new = False
+        for d in directories:
+            try:
+                dir_str = str(d.resolve(strict=False))
+            except Exception:
+                dir_str = str(d)
+            if dir_str not in dirs:
+                dirs.append(dir_str)
+                added_new = True
+
+        if added_new:
             save_setting("music_directories", dirs)
+
+        heading_text = f"Escaneando {len(directories)} carpeta(s)..." if len(directories) > 1 else "Escaneando..."
 
         self._scan_background = False
         self._scan_dialog = Adw.AlertDialog(
-            heading="Escaneando...",
+            heading=heading_text,
             body="Buscando archivos de música...",
         )
         self._scan_dialog.add_response("background", "Escanear en segundo plano")
@@ -135,12 +197,13 @@ class WindowLibraryScanMixin:
         def scan_task():
             try:
                 added, skipped = self.scanner.scan_directories(
-                    [directory],
+                    directories,
                     progress_cb=lambda done, total, msg: GLib.idle_add(
                         lambda d=done, t=total, m=msg: self._update_scan_progress(d, t, m)
                     )
                 )
-                GLib.idle_add(lambda: self._on_scan_complete(added, skipped))
+                removed = self.scanner.remove_missing_files()
+                GLib.idle_add(lambda: self._on_scan_complete(added, skipped, removed))
             except Exception as e:
                 print(f"[Scan] Error: {e}")
                 GLib.idle_add(lambda: self._on_scan_error(str(e)))
@@ -171,7 +234,7 @@ class WindowLibraryScanMixin:
                 pass
         return False
 
-    def _on_scan_complete(self, added: int, skipped: int):
+    def _on_scan_complete(self, added: int, skipped: int, removed: int = 0):
         if self._scan_dialog:
             try:
                 self._scan_dialog.close()
@@ -182,8 +245,10 @@ class WindowLibraryScanMixin:
         self._refresh_library()
         self._show_stats_notification(added)
         self._start_folder_watcher()
-        # Always show a toast so the user gets feedback even in background mode
-        toast = Adw.Toast.new(f"Escaneo completo: {added} canciones añadidas")
+        msg = f"Escaneo completo: {added} canciones añadidas/actualizadas"
+        if removed > 0:
+            msg += f" ({removed} obsoletas eliminadas)"
+        toast = Adw.Toast.new(msg)
         toast.set_timeout(4)
         self._player_bar.add_toast(toast)
 

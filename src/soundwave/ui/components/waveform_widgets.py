@@ -191,6 +191,9 @@ class WaveformDrawingArea(Gtk.DrawingArea):
 
             x = i * (bar_width + spacing)
             y = max(0.0, (height - bar_h) / 2.0)
+
+            if not math.isfinite(x) or not math.isfinite(y) or not math.isfinite(bar_width) or not math.isfinite(bar_h) or bar_width <= 0.0 or bar_h <= 0.0:
+                continue
             
             bar_progress = (i + 0.5) / num_bars
             

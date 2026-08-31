@@ -120,6 +120,7 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         self.player.connect_song(self._on_player_song_changed)
         self.player.connect_position(self._on_player_position_changed)
         self.player.connect_queue(self._on_player_queue_changed)
+        self.player.connect_missing_file(self._on_missing_file_encountered)
 
         # Sync fullscreen button state when window state changes
         self.connect("notify::fullscreened", self._on_fullscreen_changed)
@@ -127,6 +128,7 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         # Configurar y arrancar FolderWatcher para directorios de música
         self._start_folder_watcher()
         self._run_silent_background_scan()
+        self._start_unmounted_folder_poller()
         self.connect("destroy", self._on_destroy)
 
         # Prompt user on first run about auto album art download & KDE Plasma widget
@@ -284,11 +286,14 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
                     pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(art_path), 160, 160, True)
                     texture = Gdk.Texture.new_for_pixbuf(pixbuf)
                     self._window_bg_picture.set_paintable(texture)
+                    self._window_bg_picture.set_visible(True)
                 except Exception as e:
                     print(f"[Window] Error cargando fondo borroso: {e}")
                     self._window_bg_picture.set_paintable(None)
+                    self._window_bg_picture.set_visible(False)
             else:
                 self._window_bg_picture.set_paintable(None)
+                self._window_bg_picture.set_visible(False)
 
     def _on_player_song_changed(self, song: Optional[Song]):
         self._scrobbled_song_id = None
@@ -412,6 +417,16 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         if self.player:
             self.player.seek(int(timestamp_ms) * 1_000_000)
 
+    def _on_missing_file_encountered(self, song):
+        try:
+            self.db.remove_song(song.id)
+            GLib.idle_add(self._refresh_library)
+            GLib.idle_add(lambda: self._player_bar.add_toast(
+                Adw.Toast.new(f"Archivo no encontrado (eliminado): {song.display_title}")
+            ))
+        except Exception as e:
+            print(f"[Window] Error eliminando canción faltante: {e}")
+
     # --- Equalizer ---
     def _on_show_equalizer(self):
         dialog = EqualizerDialog(self.player, self)
@@ -482,6 +497,48 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         import threading
         thread = threading.Thread(target=scan_task, daemon=True)
         thread.start()
+
+    def _start_unmounted_folder_poller(self):
+        from soundwave.library.config.config import load_settings
+        self._known_available_dirs: set[str] = set()
+        settings = load_settings()
+        dirs = settings.get("music_directories", [])
+        for d in dirs:
+            p = Path(d)
+            if p.exists():
+                try:
+                    self._known_available_dirs.add(str(p.resolve(strict=False)))
+                except Exception:
+                    self._known_available_dirs.add(str(p))
+
+        GLib.timeout_add_seconds(8, self._check_unmounted_folders)
+
+    def _check_unmounted_folders(self) -> bool:
+        try:
+            from soundwave.library.config.config import load_settings
+            settings = load_settings()
+            dirs = settings.get("music_directories", [])
+            
+            newly_detected = False
+            for d in dirs:
+                p = Path(d)
+                if p.exists():
+                    try:
+                        resolved_str = str(p.resolve(strict=False))
+                    except Exception:
+                        resolved_str = str(p)
+                        
+                    if resolved_str not in self._known_available_dirs:
+                        self._known_available_dirs.add(resolved_str)
+                        newly_detected = True
+
+            if newly_detected:
+                print("[USB Auto-Detect] Memoria USB / carpeta montada detectada. Re-escaneando...")
+                self._run_silent_background_scan()
+                self._start_folder_watcher()
+        except Exception as e:
+            print(f"[USB Auto-Detect] Error en verificación: {e}")
+        return True
 
     def _on_destroy(self, *args):
         if self._watcher:

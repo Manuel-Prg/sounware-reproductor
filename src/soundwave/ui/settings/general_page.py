@@ -135,19 +135,13 @@ class GeneralPage(Adw.PreferencesPage):
             plasma_group.add(widget_row)
 
         # Group 2: Library
-        library_group = Adw.PreferencesGroup()
-        library_group.set_title("Biblioteca de Música")
-        library_group.set_description("Administra tu colección musical")
-        self.add(library_group)
+        self.library_group = Adw.PreferencesGroup()
+        self.library_group.set_title("Biblioteca de Música")
+        self.library_group.set_description("Administra tu colección musical y carpetas escaneadas")
+        self.add(self.library_group)
 
-        scan_row = Adw.ActionRow()
-        scan_row.set_title("Añadir / Escanear carpeta")
-        scan_row.set_subtitle("Selecciona una carpeta para buscar archivos de audio")
-        scan_btn = Gtk.Button(label="Seleccionar...")
-        scan_btn.set_valign(Gtk.Align.CENTER)
-        scan_btn.connect("clicked", self._on_scan_clicked)
-        scan_row.add_suffix(scan_btn)
-        library_group.add(scan_row)
+        self._folder_rows = []
+        self._build_folder_rows()
 
         # Action row: Re-scan library
         rescan_row = Adw.ActionRow()
@@ -157,7 +151,7 @@ class GeneralPage(Adw.PreferencesPage):
         rescan_btn.set_valign(Gtk.Align.CENTER)
         rescan_btn.connect("clicked", self._on_rescan_clicked)
         rescan_row.add_suffix(rescan_btn)
-        library_group.add(rescan_row)
+        self.library_group.add(rescan_row)
 
         # Album art download toggle
         art_download_row = Adw.SwitchRow()
@@ -170,7 +164,7 @@ class GeneralPage(Adw.PreferencesPage):
             save_setting("download_missing_art", row.get_active())
 
         art_download_row.connect("notify::active", on_art_download_toggled)
-        library_group.add(art_download_row)
+        self.library_group.add(art_download_row)
 
         # Batch download art now
         self.batch_art_row = Adw.ActionRow()
@@ -181,7 +175,7 @@ class GeneralPage(Adw.PreferencesPage):
         self.batch_art_btn.set_css_classes(["suggested-action"])
         self.batch_art_btn.connect("clicked", self._on_batch_art_clicked)
         self.batch_art_row.add_suffix(self.batch_art_btn)
-        library_group.add(self.batch_art_row)
+        self.library_group.add(self.batch_art_row)
 
         # Group 3: Audio Settings
         audio_group = Adw.PreferencesGroup()
@@ -342,6 +336,61 @@ class GeneralPage(Adw.PreferencesPage):
         onboarding_btn.connect("clicked", self._on_onboarding_clicked)
         onboarding_row.add_suffix(onboarding_btn)
         help_group.add(onboarding_row)
+
+    def _build_folder_rows(self):
+        for row in getattr(self, "_folder_rows", []):
+            try:
+                self.library_group.remove(row)
+            except Exception:
+                pass
+        self._folder_rows = []
+
+        scan_row = Adw.ActionRow()
+        scan_row.set_title("Añadir / Escanear carpeta(s)")
+        scan_row.set_subtitle("Selecciona una o más carpetas para buscar archivos de audio")
+        scan_btn = Gtk.Button(label="Añadir carpeta(s)...")
+        scan_btn.set_valign(Gtk.Align.CENTER)
+        scan_btn.connect("clicked", self._on_scan_clicked)
+        scan_row.add_suffix(scan_btn)
+        self.library_group.add(scan_row)
+        self._folder_rows.append(scan_row)
+
+        settings = load_settings()
+        dirs = settings.get("music_directories", [])
+        for folder_path in dirs:
+            row = Adw.ActionRow()
+            p = Path(folder_path)
+            row.set_title(p.name or folder_path)
+            
+            if p.exists():
+                row.set_subtitle(folder_path)
+                row.set_icon_name("folder-music-symbolic")
+            else:
+                row.set_subtitle(f"{folder_path} (No montada / Desconectada)")
+                row.set_icon_name("folder-remote-symbolic")
+
+            del_btn = Gtk.Button.new_from_icon_name("user-trash-symbolic")
+            del_btn.set_valign(Gtk.Align.CENTER)
+            del_btn.set_tooltip_text("Quitar esta carpeta de la biblioteca")
+            del_btn.add_css_class("flat")
+            del_btn.add_css_class("destructive-action")
+            del_btn.connect("clicked", lambda b, path=folder_path: self._on_remove_folder(path))
+            row.add_suffix(del_btn)
+
+            self.library_group.add(row)
+            self._folder_rows.append(row)
+
+    def _on_remove_folder(self, folder_path: str):
+        settings = load_settings()
+        dirs = settings.get("music_directories", [])
+        if folder_path in dirs:
+            dirs.remove(folder_path)
+            save_setting("music_directories", dirs)
+            self._build_folder_rows()
+            toast = Adw.Toast.new(f"Carpeta eliminada: {Path(folder_path).name}")
+            self.settings_dialog.add_toast(toast)
+            if hasattr(self.parent_window, "_start_folder_watcher"):
+                self.parent_window._start_folder_watcher()
 
     def _on_scan_clicked(self, btn):
         self.settings_dialog.close()

@@ -20,32 +20,6 @@ ToggleLyricsCallback = Callable[[], None]
 NavigateAlbumCallback = Callable[[], None]
 
 
-class FixedHeightWrapper(Gtk.Widget):
-    """Contenedor que limita la medición de altura vertical a un valor fijo para evitar que Gtk.Picture infle la altura del layout."""
-    def __init__(self, child: Gtk.Widget, fixed_height: int = 80):
-        super().__init__()
-        self._child = child
-        self._fixed_height = fixed_height
-        child.set_parent(self)
-
-    def do_measure(self, orientation: Gtk.Orientation, for_size: int):
-        if orientation == Gtk.Orientation.VERTICAL:
-            return self._fixed_height, self._fixed_height, -1, -1
-        return self._child.measure(orientation, for_size)
-
-    def do_size_allocate(self, width: int, height: int, baseline: int):
-        if self._child:
-            alloc_w = max(1, width)
-            alloc_h = max(1, height)
-            self._child.allocate(alloc_w, alloc_h, baseline, None)
-
-    def do_dispose(self):
-        if self._child:
-            self._child.unparent()
-            self._child = None
-        Gtk.Widget.do_dispose(self)
-
-
 class PlayerBar(Gtk.Overlay):
     def __init__(self, player: Player, db: Optional[Database] = None, lastfm=None):
         super().__init__()
@@ -147,6 +121,14 @@ class PlayerBar(Gtk.Overlay):
         info_box.append(self._artist_label)
 
         left_box.append(info_box)
+
+        self._fav_btn = Gtk.Button.new_from_icon_name("emblem-favorite-symbolic")
+        self._fav_btn.set_valign(Gtk.Align.CENTER)
+        self._fav_btn.set_css_classes(["flat", "circular", "song-fav-inactive"])
+        self._fav_btn.set_tooltip_text("Añadir a favoritos")
+        self._fav_btn.connect("clicked", self._on_fav_clicked)
+        left_box.append(self._fav_btn)
+
         self._bar_box.set_start_widget(left_box)
 
         # Center: playback controls
@@ -437,6 +419,8 @@ class PlayerBar(Gtk.Overlay):
             try:
                 texture = Gdk.Texture.new_from_filename(str(art_path))
                 self._art_image.set_paintable(texture)
+                self._art_image.set_visible(True)
+                self._art_fallback.set_visible(False)
                 try:
                     from soundwave.library.metadata.color_extract import get_theme_colors_from_art
                     _, accent_hex, _ = get_theme_colors_from_art(art_path)
@@ -447,12 +431,57 @@ class PlayerBar(Gtk.Overlay):
             except Exception as e:
                 print(f"Gdk.Texture error in player_bar: {e}")
                 self._art_image.set_paintable(None)
+                self._art_image.set_visible(False)
+                self._art_fallback.set_visible(True)
                 self._progress_scale.reset_colors()
         else:
             self._art_image.set_paintable(None)
+            self._art_image.set_visible(False)
+            self._art_fallback.set_visible(True)
             self._progress_scale.reset_colors()
 
+    def _update_fav_btn_state(self, song: Optional[Song]):
+        if not song or not song.id:
+            self._fav_btn.set_sensitive(False)
+            self._fav_btn.remove_css_class("song-fav-active")
+            self._fav_btn.add_css_class("song-fav-inactive")
+            return
+
+        self._fav_btn.set_sensitive(True)
+        if song.rating >= 4:
+            self._fav_btn.remove_css_class("song-fav-inactive")
+            self._fav_btn.add_css_class("song-fav-active")
+            self._fav_btn.set_tooltip_text("Quitar de favoritos")
+        else:
+            self._fav_btn.remove_css_class("song-fav-active")
+            self._fav_btn.add_css_class("song-fav-inactive")
+            self._fav_btn.set_tooltip_text("Añadir a favoritos")
+
+    def _on_fav_clicked(self, btn):
+        song = self._player.get_current_song()
+        if not song or not self._db:
+            return
+
+        if song.rating >= 4:
+            self._db.update_rating(song.id, 0)
+            song.rating = 0
+            toast_msg = f"Quitado de favoritos: {song.display_title}"
+        else:
+            self._db.update_rating(song.id, 5)
+            song.rating = 5
+            toast_msg = f"Añadido a favoritos: {song.display_title}"
+
+        self._update_fav_btn_state(song)
+        toast = Adw.Toast.new(toast_msg)
+        toast.set_timeout(3)
+        self.add_toast(toast)
+
+        native = self.get_native()
+        if native and hasattr(native, "_refresh_library"):
+            GLib.idle_add(native._refresh_library)
+
     def _on_song_changed(self, song: Optional[Song]):
+        self._update_fav_btn_state(song)
         if song is None:
             self._title_label.set_label("Sin reproducción")
             self._artist_label.set_label("")
@@ -503,6 +532,7 @@ class PlayerBar(Gtk.Overlay):
     def _on_waveform_generated(self, song_id: int, wave: list[float]):
         current_song = self._player.get_current_song()
         if current_song and current_song.id == song_id:
+            current_song.waveform_data = json.dumps(wave)
             self._progress_scale.set_waveform(wave)
 
     def _on_position_changed(self, pos: PlaybackPosition):

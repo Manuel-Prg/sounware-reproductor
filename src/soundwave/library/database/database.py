@@ -243,10 +243,14 @@ class Database:
                 row = cur.fetchone()
                 song_ids.append(row[0])
             self.conn.commit()
+            return song_ids
         except Exception:
             self.conn.rollback()
             raise
-        return song_ids
+    def get_file_stats_map(self) -> dict[str, tuple[float, int]]:
+        """Returns a dict mapping filepath -> (modified_at, file_size) for quick scanner checking."""
+        cur = self.conn.execute("SELECT filepath, modified_at, file_size FROM songs")
+        return {row["filepath"]: (float(row["modified_at"] or 0.0), int(row["file_size"] or 0)) for row in cur.fetchall()}
 
     def remove_song(self, song_id: int):
         self.conn.execute("DELETE FROM songs WHERE id = ?", (song_id,))
@@ -296,12 +300,12 @@ class Database:
                 MAX(id) as representative_song_id
             FROM songs
             GROUP BY 
-                CASE WHEN album = '' OR album IS NULL THEN 'Álbum desconocido' ELSE album END,
-                CASE WHEN album_artist = '' OR album_artist IS NULL THEN 'Artista desconocido' ELSE album_artist END
-            ORDER BY album_artist, album
+                CASE WHEN album = '' OR album IS NULL THEN 'Álbum desconocido' ELSE album END COLLATE NOCASE,
+                CASE WHEN album_artist = '' OR album_artist IS NULL THEN 'Artista desconocido' ELSE album_artist END COLLATE NOCASE
+            ORDER BY album_artist COLLATE NOCASE, album COLLATE NOCASE
         """).fetchall()
         return [dict(r) for r in rows]
- 
+
     def get_artists(self) -> list[dict]:
         rows = self.conn.execute("""
             SELECT 
@@ -311,8 +315,8 @@ class Database:
                 MAX(id) as representative_song_id
             FROM songs
             GROUP BY 
-                CASE WHEN artist = '' OR artist IS NULL THEN 'Artista desconocido' ELSE artist END
-            ORDER BY artist
+                CASE WHEN artist = '' OR artist IS NULL THEN 'Artista desconocido' ELSE artist END COLLATE NOCASE
+            ORDER BY artist COLLATE NOCASE
         """).fetchall()
         return [dict(r) for r in rows]
 
@@ -327,12 +331,12 @@ class Database:
                 """).fetchall()
             else:
                 rows = self.conn.execute("""
-                    SELECT * FROM songs WHERE (album = '' OR album IS NULL) AND album_artist = ?
+                    SELECT * FROM songs WHERE (album = '' OR album IS NULL) AND album_artist = ? COLLATE NOCASE
                     ORDER BY disc_number, track_number
                 """, (db_artist,)).fetchall()
         else:
             rows = self.conn.execute("""
-                SELECT * FROM songs WHERE album = ? AND (album_artist = ? OR (? = '' AND (album_artist = '' OR album_artist IS NULL)))
+                SELECT * FROM songs WHERE album = ? COLLATE NOCASE AND (album_artist = ? COLLATE NOCASE OR (? = '' AND (album_artist = '' OR album_artist IS NULL)))
                 ORDER BY disc_number, track_number
             """, (db_album, db_artist, db_artist)).fetchall()
         return [self._row_to_song(r) for r in rows]
@@ -346,7 +350,7 @@ class Database:
             """).fetchall()
         else:
             rows = self.conn.execute("""
-                SELECT * FROM songs WHERE artist = ?
+                SELECT * FROM songs WHERE artist = ? COLLATE NOCASE
                 ORDER BY album, disc_number, track_number
             """, (db_artist,)).fetchall()
         return [self._row_to_song(r) for r in rows]

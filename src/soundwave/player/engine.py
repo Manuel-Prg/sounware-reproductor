@@ -86,6 +86,7 @@ class Player:
         self._spectrum_callbacks: list[Callable[[list[float]], None]] = []
         self._queue_callbacks:    list[Callable[[list[Song]], None]] = []
         self._volume_callbacks:   list[Callable[[float]], None] = []
+        self._missing_file_callbacks: list[Callable[[Song], None]] = []
 
         self._position_timer: Optional[int] = None
         self._crossfade_timer_id: Optional[int] = None
@@ -423,6 +424,7 @@ class Player:
     def connect_spectrum(self, cb: Callable[[list[float]], None]): self._spectrum_callbacks.append(cb)
     def connect_queue(self,    cb: Callable[[list[Song]], None]): self._queue_callbacks.append(cb)
     def connect_volume(self,   cb: Callable[[float], None]):      self._volume_callbacks.append(cb)
+    def connect_missing_file(self, cb: Callable[[Song], None]):   self._missing_file_callbacks.append(cb)
 
     def disconnect_spectrum(self, cb: Callable[[list[float]], None]):
         if cb in self._spectrum_callbacks:
@@ -615,6 +617,13 @@ class Player:
             elif t == Gst.MessageType.ERROR:
                 err, debug = message.parse_error()
                 print(f"[GStreamer] Error: {err} — {debug}")
+                current = self.get_current_song()
+                if current and current.filepath and not Path(current.filepath).exists():
+                    for cb in getattr(self, "_missing_file_callbacks", []):
+                        try:
+                            cb(current)
+                        except Exception as e:
+                            print(f"[Player] Error en callback de archivo no encontrado: {e}")
                 self.next()
             elif t == Gst.MessageType.STATE_CHANGED:
                 if message.src == self._playbin:

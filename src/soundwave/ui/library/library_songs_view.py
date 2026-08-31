@@ -229,6 +229,12 @@ class LibrarySongsViewMixin:
 
     def _bind_song_row(self, row: Gtk.Box, song: Song):
         """Attach data and signals to a recycled row widget."""
+        if hasattr(row, "_cleanup") and row._cleanup:
+            try:
+                row._cleanup()
+            except Exception:
+                pass
+
         row._title_lbl.set_markup(f"<b>{GLib.markup_escape_text(song.display_title)}</b>")
         row._subtitle_lbl.set_text(f"{song.display_artist} · {song.display_album}")
 

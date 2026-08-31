@@ -204,3 +204,32 @@ def clear_cache():
         for f in CACHE_DIR.iterdir():
             if f.is_file():
                 f.unlink()
+
+
+THUMB_CACHE_DIR = CACHE_DIR / "thumbs"
+
+
+def get_art_thumbnail(song_id: int, db: Database, max_dim: int = 250) -> Optional[Path]:
+    """Obtiene o genera una miniatura optimizada de carátula (ej. 250px) para acelerar listas y tarjetas."""
+    original_art = get_art_path(song_id, db)
+    if not original_art or not original_art.exists():
+        return None
+
+    try:
+        THUMB_CACHE_DIR.mkdir(parents=True, exist_ok=True)
+        thumb_path = THUMB_CACHE_DIR / f"{song_id}_{max_dim}.jpg"
+        if thumb_path.exists():
+            return thumb_path
+
+        from PIL import Image
+        img = Image.open(original_art)
+        if img.width > max_dim or img.height > max_dim:
+            resample_filter = getattr(Image, "Resampling", Image).LANCZOS
+            img.thumbnail((max_dim, max_dim), resample_filter)
+            if img.mode in ("RGBA", "P", "LA"):
+                img = img.convert("RGB")
+            img.save(thumb_path, format="JPEG", quality=80, optimize=True)
+            return thumb_path
+        return original_art
+    except Exception:
+        return original_art

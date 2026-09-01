@@ -4,48 +4,19 @@ from gi.repository import Gst, GLib
 
 from typing import Optional, Callable
 from pathlib import Path
-from dataclasses import dataclass
-from enum import Enum
 import random
 import re
 
 from soundwave.library.database.database import Song
 from soundwave.player.queue_manager import QueueManager, RepeatMode
+from .types import (
+    PlayerState, PlaybackPosition,
+    StateChangeCallback, SongChangeCallback, PositionCallback, EosCallback,
+)
+from .pipeline import create_playbin_element, attach_equalizer_to_playbin, apply_equalizer_gains_to_elements
 
 _SPECTRUM_BRACES_RE = re.compile(r'magnitude=(?:\([a-zA-Z]+\))?{([^}]+)}')
 _SPECTRUM_FLOAT_RE = re.compile(r'magnitude=\(float\)([-0-9.]*)')
-
-
-class PlayerState(Enum):
-    STOPPED = "stopped"
-    PLAYING = "playing"
-    PAUSED  = "paused"
-
-
-@dataclass
-class PlaybackPosition:
-    current:  int  # nanosegundos
-    duration: int  # nanosegundos
-
-    @property
-    def current_seconds(self) -> float:
-        return self.current / 1e9
-
-    @property
-    def duration_seconds(self) -> float:
-        return self.duration / 1e9
-
-    @property
-    def progress(self) -> float:
-        if self.duration == 0:
-            return 0.0
-        return min(1.0, self.current / self.duration)
-
-
-StateChangeCallback = Callable[[PlayerState], None]
-SongChangeCallback  = Callable[[Optional[Song]], None]
-PositionCallback    = Callable[[PlaybackPosition], None]
-EosCallback         = Callable[[], None]
 
 
 class Player:
@@ -65,16 +36,15 @@ class Player:
         self._equalizer: Optional[Gst.Element] = None
         self._spectrum:  Optional[Gst.Element] = None
         
-        # Cargar configuración del ecualizador, ReplayGain y reproducción sin pausa
         from soundwave.library.config.config import load_settings
         from soundwave.player.equalizer import BAND_MODES
         settings = load_settings()
         self._equalizer_n_bands: int = settings.get("equalizer_n_bands", 10)
-        # Fallback si el número de bandas guardado ya no es válido
         if self._equalizer_n_bands not in BAND_MODES:
             self._equalizer_n_bands = 10
         self._equalizer_bands: list[float] = settings.get("equalizer_bands", [0.0] * self._equalizer_n_bands)
         self._equalizer_enabled: bool = settings.get("equalizer_enabled", True)
+        self._equalizer_preamp: float = settings.get("equalizer_preamp", 0.0)
         self._replaygain_mode: str = settings.get("replaygain_mode", "track")
         self._crossfade_duration: float = settings.get("crossfade_duration", 0)
         self._gapless_enabled: bool = settings.get("gapless_enabled", True)
@@ -97,123 +67,51 @@ class Player:
         self._crossfade_target_volume: float = 1.0
         self._crossfade_triggered: bool = False
         self._next_song: Optional[Song] = None
-        # Flag para evitar doble avance: True cuando _on_about_to_finish
-        # ya actualizó el índice/URI, así _on_eos no llama a next() de nuevo.
         self._gapless_advanced: bool = False
 
-        # Construir el pipeline UNA sola vez al inicio
         self._build_pipeline()
 
-    # --- Pipeline (construir una sola vez) ---
+    # --- Pipeline ---
 
     def _create_playbin(self, name: str) -> Gst.Element:
-        # Preferimos playbin clásico para evitar problemas de buffering/latencia conocidos de playbin3 en archivos locales
-        playbin = Gst.ElementFactory.make("playbin", name)
-        if playbin is None:
-            playbin = Gst.ElementFactory.make("playbin3", name)
-        if playbin is None:
-            raise RuntimeError(f"No se pudo crear {name}. Verifica gstreamer1.0-plugins-base.")
-        
-        playbin.set_property("volume", self._volume)
-        playbin.set_property("buffer-size", 2 * 1024 * 1024)
-        
-        # Ignorar pistas de video y subtítulos para optimizar la decodificación de audio (sólo audio = 2)
-        try:
-            playbin.set_property("flags", 2)
-        except Exception:
-            pass
-            
-        bus = playbin.get_bus()
-        bus.add_signal_watch()
-        bus.connect("message", self._on_bus_message)
-        
-        playbin.connect("about-to-finish", self._on_about_to_finish)
-        return playbin
+        return create_playbin_element(name, self._volume, self._on_bus_message, self._on_about_to_finish)
 
     def _build_pipeline(self):
         self._playbin1 = self._create_playbin("playbin1")
         self._playbin2 = self._create_playbin("playbin2")
         self._playbin = self._playbin1
         
-        self._eq1, self._spec1 = self._attach_equalizer_to_playbin(self._playbin1, "equalizer1", "spectrum1")
-        self._eq2, self._spec2 = self._attach_equalizer_to_playbin(self._playbin2, "equalizer2", "spectrum2")
+        self._eq1, self._spec1 = attach_equalizer_to_playbin(self._playbin1, "equalizer1", "spectrum1")
+        self._eq2, self._spec2 = attach_equalizer_to_playbin(self._playbin2, "equalizer2", "spectrum2")
         
         self._equalizer = self._eq1
         self._spectrum = self._spec1
         
         self._apply_equalizer_gains()
 
-    def _attach_equalizer_to_playbin(self, playbin, eq_name, spec_name):
-        eq = Gst.ElementFactory.make("equalizer-10bands", eq_name)
-        spec = Gst.ElementFactory.make("spectrum", spec_name)
-        if eq and spec:
-            spec.set_property("bands", 64)
-            spec.set_property("threshold", -75)
-            spec.set_property("post-messages", True)
-            spec.set_property("message-magnitude", True)
-            spec.set_property("interval", 33 * Gst.MSECOND)
-
-            filt_bin = Gst.Bin.new(f"audio-filter-bin-{eq_name}")
-            filt_bin.add(eq)
-            filt_bin.add(spec)
-            eq.link(spec)
-
-            sink_pad = Gst.GhostPad.new("sink", eq.get_static_pad("sink"))
-            filt_bin.add_pad(sink_pad)
-
-            src_pad = Gst.GhostPad.new("src", spec.get_static_pad("src"))
-            filt_bin.add_pad(src_pad)
-
-            playbin.set_property("audio-filter", filt_bin)
-            return eq, spec
-        elif eq:
-            playbin.set_property("audio-filter", eq)
-            return eq, None
-        return None, None
-
     def _apply_equalizer_gains(self):
-        from soundwave.player.equalizer import gains_for_engine
-        n_bands = self._equalizer_n_bands
-        if len(self._equalizer_bands) != n_bands:
-            self._equalizer_bands = list(self._equalizer_bands) + [0.0] * (n_bands - len(self._equalizer_bands))
-            self._equalizer_bands = self._equalizer_bands[:n_bands]
-        
-        engine_bands = gains_for_engine(self._equalizer_bands, n_bands)
-        bands_to_apply = engine_bands if self._equalizer_enabled else [0.0] * 10
-        
-        for eq in (self._eq1, self._eq2):
-            if eq:
-                for i, val in enumerate(bands_to_apply):
-                    try:
-                        eq.set_property(f"band{i}", val)
-                    except Exception as e:
-                        print(f"Error al aplicar banda {i}: {e}")
+        apply_equalizer_gains_to_elements(
+            (self._eq1, self._eq2),
+            self._equalizer_bands,
+            self._equalizer_n_bands,
+            self._equalizer_enabled,
+            getattr(self, "_equalizer_preamp", 0.0)
+        )
 
     # --- Public API ---
 
     def play_file(self, song: Song):
-        """
-        FIX: reutiliza el mismo playbin. Proceso correcto para cambiar URI:
-          NULL → set uri → PLAYING
-        """
         self._stop_position_timer()
-        # Resetear el flag de avance gapless al iniciar una nueva canción manualmente
         self._gapless_advanced = False
-        # Cancelar cualquier fade de crossfade en curso y restablecer estado
         self._reset_crossfade_state()
         self._next_song = None
 
-        # Llevar a NULL libera el decoder anterior limpiamente
         self._playbin.set_state(Gst.State.NULL)
         self._playbin.set_property("uri", Path(song.filepath).resolve().as_uri())
         self._current_song = song
 
-        # Aplicar ganancia de ReplayGain antes de reproducir
         self._apply_volume_with_gain()
-
         self._playbin.set_state(Gst.State.PLAYING)
-        # No llamamos _set_state(PLAYING) aquí; lo hace _on_bus_message
-        # cuando GStreamer confirma STATE_CHANGED → PLAYING, evitando doble emisión.
 
         self._start_position_timer()
         self._emit_song()
@@ -223,12 +121,30 @@ class Player:
             self.play_index(self._queue_manager.current_index if self._queue_manager.current_index >= 0 else 0)
             return
         if self._state == PlayerState.PLAYING:
-            self._finish_crossfade_immediately()
-            self._playbin1.set_state(Gst.State.PAUSED)
-            self._playbin2.set_state(Gst.State.PAUSED)
+            self.pause()
         elif self._state == PlayerState.PAUSED:
-            self._playbin1.set_state(Gst.State.PLAYING)
-            self._playbin2.set_state(Gst.State.PLAYING)
+            self.resume()
+
+    def pause(self):
+        if self._state == PlayerState.PLAYING:
+            self._finish_crossfade_immediately()
+            if self._playbin1:
+                self._playbin1.set_state(Gst.State.PAUSED)
+            if self._playbin2:
+                self._playbin2.set_state(Gst.State.PAUSED)
+
+    def resume(self):
+        if self._state == PlayerState.PAUSED:
+            if self._playbin1:
+                self._playbin1.set_state(Gst.State.PLAYING)
+            if self._playbin2:
+                self._playbin2.set_state(Gst.State.PLAYING)
+
+    def play(self):
+        if self._state == PlayerState.PAUSED:
+            self.resume()
+        elif self._state == PlayerState.STOPPED and self._queue_manager.queue:
+            self.play_index(self._queue_manager.current_index if self._queue_manager.current_index >= 0 else 0)
 
     def stop(self):
         self._stop_position_timer()
@@ -306,7 +222,6 @@ class Player:
                 if gain != 0.0:
                     factor = 10 ** (gain / 20.0)
 
-        # GStreamer acepta factores lineales superiores a 1.0 para amplificación
         self._playbin.set_property("volume", self._volume * factor)
 
     # --- Queue ---
@@ -366,16 +281,10 @@ class Player:
     # --- Equalizer ---
 
     def set_equalizer_bands(self, bands: list[float], n_bands: int = 10):
-        """
-        Apply bands to the GStreamer equalizer.
-        bands: list of gain values (may be 3, 5, 10, 15 or 31 items).
-        n_bands: the UI band mode that produced `bands`.
-        """
         from soundwave.player.equalizer import BAND_MODES
         if n_bands not in BAND_MODES:
             n_bands = 10
         
-        # Guardar el número de bandas actual y las bandas originales
         self._equalizer_n_bands = n_bands
         self._equalizer_bands = list(bands)
         
@@ -397,6 +306,16 @@ class Player:
 
     def get_equalizer_enabled(self) -> bool:
         return self._equalizer_enabled
+
+    def set_equalizer_preamp(self, preamp: float):
+        from soundwave.player.equalizer import clamp_gain
+        self._equalizer_preamp = clamp_gain(preamp)
+        from soundwave.library.config.config import save_setting
+        save_setting("equalizer_preamp", self._equalizer_preamp)
+        self._apply_equalizer_gains()
+
+    def get_equalizer_preamp(self) -> float:
+        return getattr(self, "_equalizer_preamp", 0.0)
 
     # --- State queries ---
 
@@ -510,12 +429,6 @@ class Player:
         playbin.set_property("uri", Path(song.filepath).resolve().as_uri())
         self._gapless_advanced = True
 
-    def _start_fade_out(self):
-        pass
-
-    def _fade_out_step(self) -> bool:
-        return False
-
     def _on_stream_start(self):
         if self._next_song:
             self._current_song = self._next_song
@@ -523,12 +436,6 @@ class Player:
             GLib.idle_add(lambda: self._emit_song())
             self._apply_volume_with_gain()
         self._gapless_advanced = False
-
-    def _start_fade_in(self, target_volume: float):
-        pass
-
-    def _fade_in_step(self) -> bool:
-        return False
 
     def _cancel_crossfade_timers(self):
         if self._crossfade_timer_id is not None:
@@ -731,8 +638,6 @@ class Player:
             pos = self.get_position()
             if pos:
                 self._emit_position(pos)
-                
-                # Comprobar si se dispara la transición de crossfade
                 if (self._crossfade_duration > 0 and 
                         not self._crossfade_triggered and 
                         pos.duration_seconds > 0):

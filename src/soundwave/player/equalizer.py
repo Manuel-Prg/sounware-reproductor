@@ -8,6 +8,14 @@ from __future__ import annotations
 # Frecuencias estándar ISO por número de bandas
 # ──────────────────────────────────────────────────────────────────
 
+BANDS_15 = [
+    ("25 Hz",    25),   ("40 Hz",    40),   ("63 Hz",    63),
+    ("100 Hz",  100),   ("160 Hz",  160),   ("250 Hz",  250),
+    ("400 Hz",  400),   ("630 Hz",  630),   ("1 kHz",  1000),
+    ("1.6 kHz", 1600),  ("2.5 kHz", 2500),  ("4 kHz",  4000),
+    ("6.3 kHz", 6300),  ("10 kHz", 10000),  ("16 kHz", 16000),
+]
+
 BANDS_10 = [
     ("31 Hz",    31),   ("63 Hz",    63),   ("125 Hz",  125),
     ("250 Hz",  250),   ("500 Hz",  500),   ("1 kHz",  1000),
@@ -29,9 +37,10 @@ BANDS_BY_MODE: dict[int, list[tuple[str, float]]] = {
     3:  BANDS_3,
     5:  BANDS_5,
     10: BANDS_10,
+    15: BANDS_15,
 }
 
-BAND_MODES = [3, 5, 10]
+BAND_MODES = [3, 5, 10, 15]
 
 # Default (legacy) 10-band alias for engine compatibility
 BAND_FREQUENCIES = BANDS_10
@@ -83,6 +92,20 @@ def get_preset_names() -> list[str]:
 
 def get_preset(name: str, n_bands: int = 10) -> list[float]:
     """Return preset gains re-sampled to the requested number of bands."""
+    user_presets = get_user_presets()
+    if name in user_presets:
+        stored_gains = user_presets[name]
+        if len(stored_gains) == n_bands:
+            return list(stored_gains)
+        # Interpolate from stored gains (assuming 10-band or stored length)
+        stored_n = len(stored_gains)
+        if stored_n in BANDS_BY_MODE:
+            src_freqs = [f for _, f in BANDS_BY_MODE[stored_n]]
+        else:
+            src_freqs = [f for _, f in BANDS_10]
+        dst_freqs = [f for _, f in BANDS_BY_MODE[n_bands]]
+        return [round(clamp_gain(g), 2) for g in _interpolate_gains(src_freqs, stored_gains, dst_freqs)]
+
     gains_10 = list(_PRESETS_10.get(name, [0.0] * 10))
     if n_bands == 10:
         return gains_10
@@ -90,6 +113,27 @@ def get_preset(name: str, n_bands: int = 10) -> list[float]:
     src_freqs = [f for _, f in BANDS_10]
     dst_freqs = [f for _, f in BANDS_BY_MODE[n_bands]]
     return [round(g, 2) for g in _interpolate_gains(src_freqs, gains_10, dst_freqs)]
+
+
+def get_user_presets() -> dict[str, list[float]]:
+    from soundwave.library.config.config import load_settings
+    settings = load_settings()
+    return settings.get("custom_equalizer_presets", {})
+
+
+def save_user_preset(name: str, gains: list[float]) -> None:
+    from soundwave.library.config.config import load_settings, save_setting
+    presets = get_user_presets()
+    presets[name] = [round(clamp_gain(g), 2) for g in gains]
+    save_setting("custom_equalizer_presets", presets)
+
+
+def delete_user_preset(name: str) -> None:
+    from soundwave.library.config.config import load_settings, save_setting
+    presets = get_user_presets()
+    if name in presets:
+        del presets[name]
+        save_setting("custom_equalizer_presets", presets)
 
 
 def gains_for_engine(ui_bands: list[float], n_bands: int) -> list[float]:
@@ -116,3 +160,4 @@ GAIN_STEP = 0.5
 
 def clamp_gain(value: float) -> float:
     return max(GAIN_MIN, min(GAIN_MAX, value))
+

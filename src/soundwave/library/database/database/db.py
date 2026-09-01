@@ -1,71 +1,13 @@
 import sqlite3
-import json
-import os
 import time
 import threading
 from pathlib import Path
-from dataclasses import dataclass, field, asdict
 from typing import Optional
 
-
-DB_DIR = Path(os.environ.get("XDG_DATA_HOME", Path.home() / ".local" / "share")) / "soundwave"
-DB_PATH = DB_DIR / "library.db"
-
-UNKNOWN_ARTIST = "Artista desconocido"
-UNKNOWN_ALBUM = "Álbum desconocido"
-VARIOUS_ARTISTS = "Varios artistas"
-NO_GENRE = "Sin género"
-
-
-@dataclass
-class Song:
-    id: Optional[int] = None
-    filepath: str = ""
-    title: str = ""
-    artist: str = ""
-    album: str = ""
-    album_artist: str = ""
-    track_number: int = 0
-    disc_number: int = 1
-    duration: float = 0.0
-    genre: str = ""
-    year: int = 0
-    composer: str = ""
-    has_embedded_art: bool = False
-    art_mime: str = ""
-    file_size: int = 0
-    modified_at: float = 0.0
-    added_at: float = 0.0
-    play_count: int = 0
-    last_played: Optional[float] = None
-    rating: int = 0
-    replaygain_track_gain: float = 0.0
-    replaygain_album_gain: float = 0.0
-    waveform_data: str = ""
-
-    @property
-    def display_title(self) -> str:
-        return self.title or Path(self.filepath).stem
-
-    @property
-    def display_artist(self) -> str:
-        return self.artist or UNKNOWN_ARTIST
-
-    @property
-    def display_album(self) -> str:
-        return self.album or UNKNOWN_ALBUM
-
-    def asdict(self) -> dict:
-        return {k: v for k, v in asdict(self).items() if k != "id"}
-
-
-@dataclass
-class Playlist:
-    id: Optional[int] = None
-    name: str = ""
-    song_ids: list[int] = field(default_factory=list)
-    created_at: float = 0.0
-    modified_at: float = 0.0
+from .models import (
+    Song, Playlist, DB_DIR, DB_PATH,
+    UNKNOWN_ARTIST, UNKNOWN_ALBUM, VARIOUS_ARTISTS, NO_GENRE
+)
 
 
 class Database:
@@ -154,7 +96,6 @@ class Database:
             CREATE INDEX IF NOT EXISTS idx_songs_title ON songs(title COLLATE NOCASE);
             CREATE INDEX IF NOT EXISTS idx_songs_composer ON songs(composer COLLATE NOCASE);
         """)
-        # Migración automática para bases de datos ya existentes
         existing_cols = {
             row["name"]
             for row in self.conn.execute("PRAGMA table_info(songs)").fetchall()
@@ -207,7 +148,6 @@ class Database:
         return row[0]
 
     def add_songs_batch(self, songs: list[Song]) -> list[int]:
-        """Add multiple songs in a single transaction for better performance."""
         song_ids = []
         self.conn.execute("BEGIN TRANSACTION")
         try:
@@ -247,8 +187,8 @@ class Database:
         except Exception:
             self.conn.rollback()
             raise
+
     def get_file_stats_map(self) -> dict[str, tuple[float, int]]:
-        """Returns a dict mapping filepath -> (modified_at, file_size) for quick scanner checking."""
         cur = self.conn.execute("SELECT filepath, modified_at, file_size FROM songs")
         return {row["filepath"]: (float(row["modified_at"] or 0.0), int(row["file_size"] or 0)) for row in cur.fetchall()}
 
@@ -263,6 +203,9 @@ class Database:
     def get_song(self, song_id: int) -> Optional[Song]:
         row = self.conn.execute("SELECT * FROM songs WHERE id = ?", (song_id,)).fetchone()
         return self._row_to_song(row) if row else None
+
+    def get_song_by_id(self, song_id: int) -> Optional[Song]:
+        return self.get_song(song_id)
 
     def get_song_by_path(self, filepath: str) -> Optional[Song]:
         row = self.conn.execute("SELECT * FROM songs WHERE filepath = ?", (filepath,)).fetchone()
@@ -376,7 +319,6 @@ class Database:
         self.conn.commit()
 
     def update_play_counts_batch(self, song_ids: list[int]):
-        """Update play counts for multiple songs in a single transaction."""
         if not song_ids:
             return
         now = time.time()
@@ -398,7 +340,6 @@ class Database:
         self.conn.commit()
 
     def update_ratings_batch(self, ratings: dict[int, int]):
-        """Update ratings for multiple songs in a single transaction."""
         if not ratings:
             return
         self.conn.execute("BEGIN TRANSACTION")
@@ -488,7 +429,6 @@ class Database:
         self.conn.commit()
 
     def update_waveforms_batch(self, waveforms: dict[int, str]):
-        """Update waveforms for multiple songs in a single transaction."""
         if not waveforms:
             return
         self.conn.execute("BEGIN TRANSACTION")

@@ -26,6 +26,29 @@ class LastFmScrobbler:
         """Check if connected to Last.fm."""
         return self.config.connected
 
+    def is_authenticated(self) -> bool:
+        """Check if authenticated/connected to Last.fm."""
+        return self.config.connected
+
+    def is_track_loved(self, title: str, artist: str) -> bool:
+        """Check if a track is loved on Last.fm."""
+        if not self.user.username or not title or not artist:
+            return False
+        try:
+            params = {
+                "method": "track.getInfo",
+                "artist": artist,
+                "track": title,
+                "username": self.user.username,
+                "api_key": self.api_client.api_key,
+                "format": "json",
+            }
+            res = self.api_client.request(params)
+            userloved = res.get("track", {}).get("userloved", "0")
+            return userloved == "1"
+        except Exception:
+            return False
+
     @property
     def configured(self) -> bool:
         """Check if API credentials are configured."""

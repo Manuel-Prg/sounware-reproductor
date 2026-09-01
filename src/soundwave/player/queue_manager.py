@@ -8,6 +8,7 @@ from soundwave.library.database.database import Song
 
 class RepeatMode(Enum):
     NONE = "none"
+    OFF  = "none"
     ALL  = "all"
     ONE  = "one"
 

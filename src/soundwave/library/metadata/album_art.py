@@ -84,19 +84,21 @@ def _save_optimized_art(out_path: Path, raw_data: bytes, max_dim: int = 500):
     out_path.write_bytes(raw_data)
 
 
-def get_art_path(song_id: int, db: Database) -> Optional[Path]:
+def get_art_path(song_or_id, db: Optional[Database] = None) -> Optional[Path]:
     try:
-        # Validate song_id
+        song = None
+        song_id = None
+        if hasattr(song_or_id, "id") and hasattr(song_or_id, "filepath"):
+            song = song_or_id
+            song_id = song.id
+        else:
+            song_id = song_or_id
+
         if song_id is None or song_id == 0:
-            return None
-        
-        song = db.get_song(song_id)
-        if song is None:
             return None
 
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
 
-        # Return cached file if exists
         cached = CACHE_DIR / f"{song_id}.jpg"
         if cached.exists():
             return cached
@@ -104,6 +106,12 @@ def get_art_path(song_id: int, db: Database) -> Optional[Path]:
         cached_png = CACHE_DIR / f"{song_id}.png"
         if cached_png.exists():
             return cached_png
+
+        if song is None and db is not None:
+            song = db.get_song(song_id)
+
+        if song is None:
+            return None
 
         # Try embedded art first
         try:

@@ -127,14 +127,14 @@ class LibrarySongsViewMixin:
 
     def _set_songs_empty_state(self, icon_name, title, subtitle, show_add_btn=False):
         self._songs_empty_page.set_icon_name(icon_name)
-        self._songs_empty_page.set_title(title)
-        self._songs_empty_page.set_description(subtitle)
+        self._songs_empty_page.set_title(GLib.markup_escape_text(title))
+        self._songs_empty_page.set_description(GLib.markup_escape_text(subtitle))
         self._songs_empty_add_btn.set_visible(show_add_btn)
 
     def _set_search_empty_state(self, icon_name, title, subtitle):
         self._search_empty_page.set_icon_name(icon_name)
-        self._search_empty_page.set_title(title)
-        self._search_empty_page.set_description(subtitle)
+        self._search_empty_page.set_title(GLib.markup_escape_text(title))
+        self._search_empty_page.set_description(GLib.markup_escape_text(subtitle))
 
     def _update_songs_empty_state(self, *args):
         if self._songs_store.get_n_items() == 0:
@@ -180,6 +180,7 @@ class LibrarySongsViewMixin:
     def _build_song_row_widget(self) -> Gtk.Box:
         """Build the widget skeleton for a song row using Gtk.Box (prevents ListBoxRow warnings)."""
         row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        row.add_css_class("song-row")
         row.set_spacing(12)
         row.set_margin_top(6)
         row.set_margin_bottom(6)

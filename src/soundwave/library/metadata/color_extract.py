@@ -134,12 +134,14 @@ def is_light_color(r: int, g: int, b: int) -> bool:
 
 
 def get_theme_colors_from_art(
-    art_path: Optional[Path]
+    art_path: Optional[Path | str]
 ) -> tuple[str, str, str]:
     bg_hex = "#1DB954"
     accent_hex = "#1ED760"
     fg_hex = "#000000"
 
+    if art_path:
+        art_path = Path(art_path)
     if art_path and art_path.exists():
         try:
             colors = extract_dominant_colors(art_path, num_colors=3)

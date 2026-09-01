@@ -1,7 +1,8 @@
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Gtk, Adw, Gdk
+gi.require_version("GdkPixbuf", "2.0")
+from gi.repository import Gtk, Adw, Gdk, GdkPixbuf
 
 from soundwave.library.database.database import Song, UNKNOWN_ARTIST, UNKNOWN_ALBUM
 from soundwave.library.metadata.album_art import get_art_path, CACHE_DIR as ART_CACHE_DIR
@@ -36,10 +37,10 @@ class LibraryAlbumDetailsMixin:
         info_box.set_valign(Gtk.Align.CENTER)
         info_box.set_hexpand(True)
 
-        type_label = Gtk.Label(label="ÁLBUM")
-        type_label.set_halign(Gtk.Align.START)
-        type_label.add_css_class("album-details-type")
-        info_box.append(type_label)
+        self._album_details_type_label = Gtk.Label(label="ÁLBUM")
+        self._album_details_type_label.set_halign(Gtk.Align.START)
+        self._album_details_type_label.add_css_class("album-details-type")
+        info_box.append(self._album_details_type_label)
 
         self._album_details_title = Gtk.Label(label="")
         self._album_details_title.set_halign(Gtk.Align.START)
@@ -64,7 +65,7 @@ class LibraryAlbumDetailsMixin:
         play_btn = Gtk.Button.new_from_icon_name("media-playback-start-symbolic")
         play_btn.add_css_class("play-button-main")
         play_btn.set_size_request(48, 48)
-        play_btn.set_tooltip_text("Reproducir álbum")
+        play_btn.set_tooltip_text("Reproducción")
         play_btn.connect("clicked", self._on_album_details_play_clicked)
         buttons_box.append(play_btn)
 
@@ -110,6 +111,7 @@ class LibraryAlbumDetailsMixin:
 
         self._title_label.set_label(f"Álbum: {album_name}")
 
+        self._album_details_type_label.set_label("ÁLBUM")
         self._album_details_title.set_label(album_name)
         self._album_details_artist.set_label(artist_name)
         
@@ -136,27 +138,16 @@ class LibraryAlbumDetailsMixin:
 
         art_texture = None
         for s in songs:
-            for ext in (".jpg", ".png"):
-                cached = ART_CACHE_DIR / f"{s.id}{ext}"
-                if cached.exists():
-                    try:
-                        art_texture = Gdk.Texture.new_from_filename(str(cached))
+            art_path = get_art_path(s, self.db) if s is not None else None
+            if art_path and art_path.exists():
+                try:
+                    pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(art_path), 160, 160, False)
+                    if pixbuf:
+                        art_texture = Gdk.Texture.new_for_pixbuf(pixbuf)
                         break
-                    except Exception as e:
-                        print(f"Gdk.Texture error loading cached {cached}: {e}")
-                        pass
-            if art_texture:
-                break
-        if not art_texture:
-            for s in songs:
-                art_path = get_art_path(s.id, self.db) if s.id is not None else None
-                if art_path and art_path.exists():
-                    try:
-                        art_texture = Gdk.Texture.new_from_filename(str(art_path))
-                        break
-                    except Exception as e:
-                        print(f"Gdk.Texture error loading {art_path}: {e}")
-                        art_texture = None
+                except Exception as e:
+                    print(f"Gdk.Texture error loading {art_path}: {e}")
+                    art_texture = None
 
         self._album_details_avatar.set_text(album_name)
         if art_texture:
@@ -193,38 +184,113 @@ class LibraryAlbumDetailsMixin:
 
     def _on_artist_selected_name(self, artist_name: str):
         songs = self.db.get_songs_by_artist(artist_name)
-        if songs:
-            self._previous_view_id = self._current_view_id
-            if hasattr(self, "_back_btn"):
-                self._back_btn.set_visible(True)
-            self._title_label.set_label(artist_name)
+        if not songs:
+            return
+            
+        self._previous_view_id = self._current_view_id
+        if hasattr(self, "_back_btn"):
+            self._back_btn.set_visible(True)
 
-            self._set_songs_empty_state(
-                "avatar-default-symbolic",
-                "Sin canciones",
-                f"No se encontraron canciones de {artist_name}.",
-            )
-            self._all_songs = songs
-            objects = [SongObject(s) for s in songs]
-            self._splice_songs_store(objects)
+        self._title_label.set_label(f"Artista: {artist_name}")
 
-            self._stack.set_visible_child_name("songs")
+        self._album_details_type_label.set_label("ARTISTA")
+        self._album_details_title.set_label(artist_name)
+        
+        albums = set(s.display_album for s in songs if s.display_album)
+        album_count_str = f"{len(albums)} álbum" if len(albums) == 1 else f"{len(albums)} álbumes"
+        
+        total_duration = sum(s.duration for s in songs if s.duration)
+        min_duration, sec_duration = divmod(int(total_duration), 60)
+        hr_duration, min_duration = divmod(min_duration, 60)
+        
+        if hr_duration > 0:
+            duration_str = f"{hr_duration} h {min_duration} min"
+        else:
+            duration_str = f"{min_duration} min {sec_duration} s"
+
+        songs_count_str = f"{len(songs)} canción" if len(songs) == 1 else f"{len(songs)} canciones"
+        self._album_details_artist.set_label(album_count_str)
+        self._album_details_meta.set_label(f"{songs_count_str} · {duration_str}")
+
+        art_texture = None
+        for s in songs:
+            art_path = get_art_path(s, self.db) if s is not None else None
+            if art_path and art_path.exists():
+                try:
+                    pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(art_path), 160, 160, False)
+                    if pixbuf:
+                        art_texture = Gdk.Texture.new_for_pixbuf(pixbuf)
+                        break
+                except Exception:
+                    pass
+
+        self._album_details_avatar.set_text(artist_name)
+        if art_texture:
+            self._album_details_avatar.set_custom_image(art_texture)
+        else:
+            self._album_details_avatar.set_custom_image(None)
+
+        clear_container(self._album_details_list)
+        for s in songs:
+            r = self._build_song_row(s)
+            self._album_details_list.append(r)
+
+        self._album_details_songs = songs
+        self._all_songs = songs
+        
+        self._stack.set_visible_child_name("album_details")
 
     def _on_genre_selected(self, genre: str):
         songs = self.db.get_songs_by_genre(genre)
-        if songs:
-            self._previous_view_id = self._current_view_id
-            if hasattr(self, "_back_btn"):
-                self._back_btn.set_visible(True)
-            self._title_label.set_label(genre)
+        if not songs:
+            return
+            
+        self._previous_view_id = self._current_view_id
+        if hasattr(self, "_back_btn"):
+            self._back_btn.set_visible(True)
 
-            self._set_songs_empty_state(
-                "folder-music-symbolic",
-                "Sin canciones",
-                f"No se encontraron canciones en el género {genre}.",
-            )
-            self._all_songs = songs
-            objects = [SongObject(s) for s in songs]
-            self._splice_songs_store(objects)
+        self._title_label.set_label(f"Género: {genre}")
 
-            self._stack.set_visible_child_name("songs")
+        self._album_details_type_label.set_label("GÉNERO")
+        self._album_details_title.set_label(genre)
+        
+        total_duration = sum(s.duration for s in songs if s.duration)
+        min_duration, sec_duration = divmod(int(total_duration), 60)
+        hr_duration, min_duration = divmod(min_duration, 60)
+        
+        if hr_duration > 0:
+            duration_str = f"{hr_duration} h {min_duration} min"
+        else:
+            duration_str = f"{min_duration} min {sec_duration} s"
+
+        songs_count_str = f"{len(songs)} canción" if len(songs) == 1 else f"{len(songs)} canciones"
+        self._album_details_artist.set_label("")
+        self._album_details_meta.set_label(f"{songs_count_str} · {duration_str}")
+
+        art_texture = None
+        for s in songs:
+            art_path = get_art_path(s, self.db) if s is not None else None
+            if art_path and art_path.exists():
+                try:
+                    pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(art_path), 160, 160, False)
+                    if pixbuf:
+                        art_texture = Gdk.Texture.new_for_pixbuf(pixbuf)
+                        break
+                except Exception:
+                    pass
+
+        self._album_details_avatar.set_text(genre)
+        if art_texture:
+            self._album_details_avatar.set_custom_image(art_texture)
+        else:
+            self._album_details_avatar.set_custom_image(None)
+
+        clear_container(self._album_details_list)
+        for s in songs:
+            r = self._build_song_row(s)
+            self._album_details_list.append(r)
+
+        self._album_details_songs = songs
+        self._all_songs = songs
+        
+        self._stack.set_visible_child_name("album_details")

@@ -259,26 +259,23 @@ class GeneralPage(Adw.PreferencesPage):
         eq_bands_row = Adw.ComboRow()
         eq_bands_row.set_title("Bandas del Ecualizador")
         eq_bands_row.set_subtitle("Número de bandas del ecualizador (más bandas = más control)")
-        eq_bands_model = Gtk.StringList.new(["3 bandas", "5 bandas", "10 bandas"])
+        eq_bands_model = Gtk.StringList.new(["3 bandas", "5 bandas", "10 bandas", "15 bandas"])
         eq_bands_row.set_model(eq_bands_model)
 
         # Cargar configuración actual de bandas
         settings = load_settings()
         current_n_bands = settings.get("equalizer_n_bands", 10)
-        if current_n_bands == 3:
-            eq_bands_row.set_selected(0)
-        elif current_n_bands == 5:
-            eq_bands_row.set_selected(1)
-        elif current_n_bands == 10:
-            eq_bands_row.set_selected(2)
+        n_bands_map = [3, 5, 10, 15]
+        if current_n_bands in n_bands_map:
+            eq_bands_row.set_selected(n_bands_map.index(current_n_bands))
         else:
             eq_bands_row.set_selected(2)  # Default to 10
 
         def on_eq_bands_changed(row, pspec):
             selected = row.get_selected()
-            n_bands_map = [3, 5, 10]
-            n_bands = n_bands_map[selected]
-            save_setting("equalizer_n_bands", n_bands)
+            if selected < len(n_bands_map):
+                n_bands = n_bands_map[selected]
+                save_setting("equalizer_n_bands", n_bands)
 
         eq_bands_row.connect("notify::selected", on_eq_bands_changed)
         audio_group.add(eq_bands_row)

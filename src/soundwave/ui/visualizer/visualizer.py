@@ -19,6 +19,7 @@ from soundwave.library.metadata.color_extract import get_theme_colors_from_art
 from soundwave.ui.components.utils import hex_to_rgb, draw_rounded_rect, clear_container
 from soundwave.ui.visualizer.visualizer_styles import load_visualizer_css
 from soundwave.ui.visualizer.visualizer_discography import VisualizerDiscographyMixin, extract_main_artist
+from soundwave.ui.visualizer.visualizer_modes import render_visualizer_modes
 
 
 PlaySongCallback = Callable[[Song, list[Song]], None]
@@ -521,170 +522,12 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
         if num_bars == 0:
             return
 
-        ar, ag, ab = self._accent_color
-        fr, fg, fb = self._fg_color
-
-        if self._visualizer_mode == 3:
-            # Mode 3: Radial / Circular spectrum surrounding the album art in the center
-            cx = width / 2.0
-            cy = height / 2.0 - 90.0  # Fallback offset
-            if self._art_container and self._art_container.get_realized():
-                try:
-                    from gi.repository import Graphene
-                    p = Graphene.Point.alloc()
-                    p.init(0.0, 0.0)
-                    success, p_out = self._art_container.compute_point(self._drawing_area, p)
-                    if success:
-                        cx = p_out.x + 150.0
-                        cy = p_out.y + 150.0
-                except Exception:
-                    pass
-            r_base = 185.0  # Base radius (larger than the 300px album cover which is 150px radius)
-            
-            # Source gradient for radial lines
-            # pyrefly: ignore [missing-attribute]
-            pat = cairo.LinearGradient(0, 0, width, height)
-            pat.add_color_stop_rgb(0.0, ar, ag, ab)
-            pat.add_color_stop_rgb(0.5, fr, fg, fb)
-            pat.add_color_stop_rgb(1.0, ar, ag, ab)
-            cr.set_source(pat)
-            
-            # Setup line cap and width
-            bar_width = (2.0 * math.pi * r_base) / num_bars * 0.6
-            if bar_width < 2.0:
-                bar_width = 2.0
-            cr.set_line_width(bar_width)
-            # pyrefly: ignore [missing-attribute]
-            cr.set_line_cap(cairo.LINE_CAP_ROUND)
-            
-            max_h = 70.0  # Max length of the pulsing radial lines
-            
-            for i in range(num_bars):
-                val = self._current_values[i]
-                if not isinstance(val, (int, float)) or not math.isfinite(val) or val < 0.0:
-                    val = 0.0
-                h = val * max_h
-                if h < 2.0:
-                    h = 2.0
-                # Distribute bars in a complete circle
-                theta = i * (2.0 * math.pi / num_bars) - (math.pi / 2.0)
-                cos_t = math.cos(theta)
-                sin_t = math.sin(theta)
-                
-                x1 = cx + r_base * cos_t
-                y1 = cy + r_base * sin_t
-                x2 = cx + (r_base + h) * cos_t
-                y2 = cy + (r_base + h) * sin_t
-                
-                if not (math.isfinite(x1) and math.isfinite(y1) and math.isfinite(x2) and math.isfinite(y2)):
-                    continue
-
-                cr.move_to(x1, y1)
-                cr.line_to(x2, y2)
-                cr.stroke()
-            return
-
-        # Modes 0, 1, 2: Horizontal layouts
-        spacing = 4
-        max_possible_bars = int((width - spacing) / (1.0 + spacing))
-        if max_possible_bars < 1:
-            max_possible_bars = 1
-
-        values = self._current_values
-        if len(values) > max_possible_bars:
-            step = len(values) / max_possible_bars
-            values = [values[int(i * step)] for i in range(max_possible_bars)]
-            num_bars = max_possible_bars
-        else:
-            num_bars = len(values)
-
-        bar_width = (width - spacing * (num_bars + 1)) / num_bars
-        if bar_width < 1.0:
-            bar_width = 1.0
-
-        # pyrefly: ignore [missing-attribute]
-        pat = cairo.LinearGradient(0, 0, width, 0)
-        pat.add_color_stop_rgb(0.0, ar, ag, ab)
-        pat.add_color_stop_rgb(0.5, fr, fg, fb)
-        pat.add_color_stop_rgb(1.0, ar, ag, ab)
-        cr.set_source(pat)
-
-        max_h = min(height * 0.20, 100.0)
-        baseline = height - 16
-
-        if self._visualizer_mode == 1:
-            # Mode 1: Continuous Wave
-            cr.new_path()
-            # Start at left baseline
-            cr.move_to(0, baseline)
-            for i in range(num_bars):
-                val = values[i]
-                if not isinstance(val, (int, float)) or not math.isfinite(val) or val < 0.0:
-                    val = 0.0
-                bar_h = val * max_h
-                x = spacing + i * (bar_width + spacing) + bar_width / 2.0
-                y = baseline - bar_h
-                if math.isfinite(x) and math.isfinite(y):
-                    cr.line_to(x, y)
-            # End at right baseline
-            cr.line_to(width, baseline)
-            cr.close_path()
-            
-            # Fill with a nice alpha gradient
-            # pyrefly: ignore [missing-attribute]
-            fill_pat = cairo.LinearGradient(0, baseline - max_h, 0, baseline)
-            fill_pat.add_color_stop_rgba(0.0, ar, ag, ab, 0.55)
-            fill_pat.add_color_stop_rgba(1.0, ar, ag, ab, 0.0)
-            cr.set_source(fill_pat)
-            cr.fill_preserve()
-            
-            # Stroke outline
-            cr.set_source(pat)
-            cr.set_line_width(3.0)
-            # pyrefly: ignore [missing-attribute]
-            cr.set_line_join(cairo.LINE_JOIN_ROUND)
-            cr.stroke()
-
-        elif self._visualizer_mode == 2:
-            # Mode 2: Digital LED Blocks
-            block_h = 4.0
-            block_spacing = 2.0
-            for i in range(num_bars):
-                val = values[i]
-                if not isinstance(val, (int, float)) or not math.isfinite(val) or val < 0.0:
-                    val = 0.0
-                bar_h = val * max_h
-                num_blocks = int(bar_h / (block_h + block_spacing))
-                if num_blocks < 1:
-                    num_blocks = 1
-                x = spacing + i * (bar_width + spacing)
-                for b in range(num_blocks):
-                    y = baseline - b * (block_h + block_spacing) - block_h
-                    if not math.isfinite(x) or not math.isfinite(y) or not math.isfinite(bar_width) or bar_width <= 0.0:
-                        continue
-                    if bar_width < 4.0:
-                        cr.rectangle(x, y, bar_width, block_h)
-                    else:
-                        draw_rounded_rect(cr, x, y, bar_width, block_h, 1.0)
-                    cr.fill()
-        else:
-            # Mode 0: Rounded Vertical Bars
-            for i in range(num_bars):
-                val = values[i]
-                if not isinstance(val, (int, float)) or not math.isfinite(val) or val < 0.0:
-                    val = 0.0
-                bar_h = val * max_h
-                if bar_h < 2.0:
-                    bar_h = 2.0
-                x = spacing + i * (bar_width + spacing)
-                y = baseline - bar_h
-                if not math.isfinite(x) or not math.isfinite(y) or not math.isfinite(bar_width) or not math.isfinite(bar_h) or bar_width <= 0.0 or bar_h <= 0.0:
-                    continue
-                if bar_width < 4.0:
-                    cr.rectangle(x, y, bar_width, bar_h)
-                else:
-                    draw_rounded_rect(cr, x, y, bar_width, bar_h, min(bar_width / 2.0, 4.0))
-                cr.fill()
+        render_visualizer_modes(
+            cr, float(width), float(height),
+            self._visualizer_mode, self._current_values,
+            self._accent_color, self._fg_color,
+            self._art_container, self._drawing_area
+        )
 
     def _on_spectrum_data(self, magnitudes: list[float]):
         threshold = -75.0

@@ -1,20 +1,4 @@
-"""Estilos CSS de la aplicación principal."""
-
-from gi.repository import Gtk
-
-from soundwave.library.config.config import load_settings
-
-HOVER_COLORS = {
-    "#1DB954": "#1ED760",
-    "#3584e4": "#4a90e2",
-    "#9141ac": "#a352be",
-    "#e01b24": "#ec2f38",
-    "#ff7800": "#ff8c1a",
-    "#f6d32d": "#f8dc4b",
-    "#16a085": "#1abc9c",
-    "#e01b84": "#eb2f96",
-    "#777777": "#888888",
-}
+"""Plantilla CSS principal de la aplicación Soundwave."""
 
 APP_CSS_TEMPLATE = """
         @define-color accent_bg_color ACCENT_HEX_PLACEHOLDER;
@@ -299,217 +283,133 @@ APP_CSS_TEMPLATE = """
             background: linear-gradient(135deg, #DA22FF, #9733EE);
         }
         .genre-card-grad-6 {
-            background: linear-gradient(135deg, #1f4037, #99f2c8);
-        }
-        .genre-card-grad-7 {
             background: linear-gradient(135deg, #00c6ff, #0072ff);
         }
-        .genre-card-no-genre {
-            background: linear-gradient(135deg, #757F9A, #D7DDE8);
-        }
-        .genre-card-no-genre .genre-card-name, .genre-card-no-genre .genre-card-count {
-            color: #2c3e50;
-            text-shadow: none;
-        }
-        .genre-card-no-genre .genre-card-bg-icon {
-            color: #2c3e50;
-            opacity: 0.12;
-        }
-        .smart-grid {
-            margin: 16px;
-        }
-        .smart-grid flowboxchild {
-            padding: 0px;
-            background: none;
-            border-radius: 12px;
-        }
-        .smart-card {
-            border-radius: 12px;
-            background-color: @card_bg_color;
-            transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
-            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
-        }
-        .smart-card:hover {
-            transform: translateY(-4px) scale(1.02);
-            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
-            background-color: alpha(@accent_bg_color, 0.04);
-        }
-        .smart-icon-container {
-            border-radius: 12px;
-            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
-            color: #ffffff;
-        }
-        .smart-card-title {
-            font-weight: 800;
-            font-size: 15px;
-            margin-top: 4px;
-        }
-        .smart-card-subtitle {
-            font-size: 12px;
-            color: alpha(currentColor, 0.55);
-            font-weight: 500;
-        }
-        .smart-play-btn {
-            background-color: @accent_bg_color;
-            color: #000000;
-            border-radius: 99px;
-            border: none;
-            opacity: 0.0;
-            transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
-            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
-        }
-        .smart-card:hover .smart-play-btn {
-            opacity: 1.0;
-            transform: translateY(-4px);
-        }
-        .smart-play-btn:hover {
-            background-color: @accent_hover_color;
-            transform: translateY(-4px) scale(1.1);
-            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.4);
-        }
-        .smart-icon-recien-anadido {
-            background: linear-gradient(135deg, #f093fb, #f5576c);
-        }
-        .smart-icon-favoritos {
-            background: linear-gradient(135deg, #ff0844, #ffb199);
-        }
-        .smart-icon-mas-escuchadas {
-            background: linear-gradient(135deg, #667eea, #764ba2);
-        }
-        .smart-icon-jazz {
-            background: linear-gradient(135deg, #13f1fc, #0470dc);
-        }
-        .smart-icon-rock {
-            background: linear-gradient(135deg, #434343, #000000);
-        }
-        .smart-icon-electronica {
-            background: linear-gradient(135deg, #0ba360, #3cba92);
-        }
-        .playlists-grid {
-            margin: 16px;
-        }
-        .playlists-grid flowboxchild {
-            padding: 0px;
-            background: none;
-            border-radius: 12px;
-        }
-        .playlist-card {
-            border-radius: 12px;
-            background-color: @card_bg_color;
-            transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
-            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.05);
-        }
-        .playlist-card:hover {
-            transform: translateY(-4px) scale(1.02);
-            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.15);
-            background-color: alpha(@accent_bg_color, 0.04);
-        }
-        .playlist-icon-container {
-            border-radius: 12px;
-            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
-            color: #ffffff;
-        }
-        .playlist-card-title {
-            font-weight: 800;
-            font-size: 15px;
-            margin-top: 4px;
-        }
-        .playlist-card-subtitle {
-            font-size: 12px;
-            color: alpha(currentColor, 0.55);
-            font-weight: 500;
-        }
-        .playlist-play-btn {
-            background-color: @accent_bg_color;
-            color: #000000;
-            border-radius: 99px;
-            border: none;
-            opacity: 0.0;
-            transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.2s ease, box-shadow 0.2s ease;
-            box-shadow: 0 4px 8px rgba(0, 0, 0, 0.3);
-        }
-        .playlist-delete-btn {
-            background-color: alpha(#ff3b30, 0.1);
-            color: #ff3b30;
-            border-radius: 99px;
-            border: none;
-            opacity: 0.0;
-            transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
-        }
-        .playlist-delete-btn:hover {
-            background-color: #ff3b30;
-            color: #ffffff;
-        }
-        .playlist-card:hover .playlist-play-btn, 
-        .playlist-card:hover .playlist-delete-btn {
-            opacity: 1.0;
-            transform: translateY(-4px);
-        }
-        .playlist-play-btn:hover {
-            background-color: @accent_hover_color;
-            transform: translateY(-4px) scale(1.1);
-            box-shadow: 0 6px 12px rgba(0, 0, 0, 0.4);
-        }
-        .playlist-icon-grad-0 {
-            background: linear-gradient(135deg, #FF5E36, #FFAE33);
-        }
-        .playlist-icon-grad-1 {
-            background: linear-gradient(135deg, #FF2A6D, #9B51E0);
-        }
-        .playlist-icon-grad-2 {
-            background: linear-gradient(135deg, #0575E6, #00F260);
-        }
-        .playlist-icon-grad-3 {
-            background: linear-gradient(135deg, #7F00FF, #E100FF);
-        }
-        .playlist-icon-grad-4 {
+        .genre-card-grad-7 {
             background: linear-gradient(135deg, #f857a6, #ff5858);
         }
-        .playlist-icon-grad-5 {
-            background: linear-gradient(135deg, #11998e, #38ef7d);
+        .genre-card-grad-8 {
+            background: linear-gradient(135deg, #43e97b, #38f9d7);
         }
-        .playlist-icon-grad-6 {
-            background: linear-gradient(135deg, #4A00E0, #8E2DE2);
+        .genre-card-grad-9 {
+            background: linear-gradient(135deg, #fa709a, #fee140);
         }
-        .playlist-icon-grad-7 {
-            background: linear-gradient(135deg, #ED213A, #93291E);
+
+        .songs-list {
+            background-color: alpha(@window_bg_color, 0.45);
+            border-radius: 14px;
+            border: 1px solid alpha(currentColor, 0.08);
+            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+            padding: 6px;
         }
-        .song-fav-active {
-            color: #e02424;
-            opacity: 1.0;
-            background: none;
+
+        listitem,
+        listview > row,
+        listbox > row,
+        listboxrow,
+        row,
+        actionrow {
+            background-color: transparent;
+            background: transparent;
             border: none;
             box-shadow: none;
+            color: @window_fg_color;
         }
-        .song-fav-inactive {
-            color: alpha(currentColor, 0.3);
-            opacity: 0.6;
-            background: none;
-            border: none;
-            box-shadow: none;
-        }
-        .song-fav-inactive:hover {
-            color: alpha(#e02424, 0.7);
-            opacity: 0.9;
-        }
+
         .song-row {
+            padding: 8px 12px;
             border-radius: 8px;
-            padding: 8px 16px;
-            margin: 2px 8px;
-            transition: background-color 0.2s ease;
+            margin: 2px 0;
+            background-color: transparent;
+            background: transparent;
+            transition: all 0.15s ease;
         }
+
+        listitem:hover,
+        listview > row:hover,
+        listbox > row:hover,
+        listboxrow:hover,
+        row:hover,
+        actionrow:hover,
         .song-row:hover {
-            background-color: alpha(@accent_bg_color, 0.04);
+            background-color: alpha(currentColor, 0.08);
         }
+
+        /* Guarantee text contrast and prevent subtitles/dim-labels from disappearing on hover */
+        listitem:hover label,
+        listview > row:hover label,
+        listbox > row:hover label,
+        row:hover label,
+        actionrow:hover label,
+        .song-row:hover label {
+            color: @window_fg_color;
+        }
+
+        listitem .subtitle,
+        listitem .dim-label,
+        listview > row .subtitle,
+        listview > row .dim-label,
+        listbox > row .subtitle,
+        listbox > row .dim-label,
+        row .subtitle,
+        row .dim-label,
+        actionrow .subtitle,
+        actionrow .dim-label,
+        .song-row .subtitle,
+        .song-row .dim-label {
+            color: alpha(@window_fg_color, 0.65);
+        }
+
+        listitem:hover .subtitle,
+        listitem:hover .dim-label,
+        listview > row:hover .subtitle,
+        listview > row:hover .dim-label,
+        listbox > row:hover .subtitle,
+        listbox > row:hover .dim-label,
+        row:hover .subtitle,
+        row:hover .dim-label,
+        actionrow:hover .subtitle,
+        actionrow:hover .dim-label,
+        .song-row:hover .subtitle,
+        .song-row:hover .dim-label {
+            color: alpha(@window_fg_color, 0.75);
+        }
+
+        /* Selection styling */
+        listitem:selected,
+        listview > row:selected,
+        listbox > row:selected,
+        listboxrow:selected,
+        row:selected,
+        actionrow:selected,
         .song-row:selected {
-            background-color: alpha(@accent_bg_color, 0.15);
-            color: @window_fg_color;
+            background-color: alpha(@accent_bg_color, 0.25);
+            color: @accent_bg_color;
         }
+
+        listitem:selected label,
+        listview > row:selected label,
+        listbox > row:selected label,
+        row:selected label,
+        actionrow:selected label,
         .song-row:selected label {
-            color: @window_fg_color;
+            color: @accent_bg_color;
+            font-weight: bold;
         }
-        .song-row:selected label.subtitle {
-            color: alpha(@window_fg_color, 0.6);
+
+        listitem:selected .subtitle,
+        listitem:selected .dim-label,
+        listview > row:selected .subtitle,
+        listview > row:selected .dim-label,
+        listbox > row:selected .subtitle,
+        listbox > row:selected .dim-label,
+        row:selected .subtitle,
+        row:selected .dim-label,
+        actionrow:selected .subtitle,
+        actionrow:selected .dim-label,
+        .song-row:selected .subtitle,
+        .song-row:selected .dim-label {
+            color: alpha(@accent_bg_color, 0.85);
         }
         .equalizer-slider {
             min-height: 120px;
@@ -621,6 +521,36 @@ APP_CSS_TEMPLATE = """
             outline: none;
         }
 
+        .eq-curve-card {
+            background-color: alpha(currentColor, 0.04);
+            border-radius: 12px;
+            border: 1px solid alpha(currentColor, 0.08);
+            padding: 8px;
+        }
+
+        .eq-chip-btn {
+            border-radius: 9999px;
+            padding: 4px 12px;
+            font-size: 0.85rem;
+            font-weight: 500;
+            background-color: alpha(currentColor, 0.06);
+            border: 1px solid alpha(currentColor, 0.1);
+            color: @window_fg_color;
+            transition: all 0.2s ease;
+        }
+        .eq-chip-btn:hover {
+            background-color: alpha(@accent_bg_color, 0.18);
+            border-color: alpha(@accent_bg_color, 0.4);
+            transform: translateY(-1px);
+        }
+        .eq-chip-btn.active {
+            background-color: @accent_bg_color;
+            color: #000000;
+            font-weight: 600;
+            border-color: @accent_bg_color;
+            box-shadow: 0 2px 8px @accent_shadow_40;
+        }
+
         /* General Gtk.Switch overrides */
         switch {
             border: none;
@@ -634,139 +564,69 @@ APP_CSS_TEMPLATE = """
         }
         switch:checked {
             background-color: @accent_bg_color;
-            border-color: @accent_bg_color;
-        }
-        switch:checked trough {
-            background-color: @accent_bg_color;
-            border-color: @accent_bg_color;
-            border: none;
-            box-shadow: none;
-            outline: none;
-        }
-        switch slider {
-            border: none;
-            box-shadow: none;
-            outline: none;
-        }
-        switch:checked slider {
-            border: none;
-            box-shadow: none;
-            outline: none;
         }
 
-        /* Suggested action buttons */
-        button.suggested-action {
+        /* Favorite button heart states */
+        .song-fav-inactive {
+            color: alpha(currentColor, 0.4);
+            transition: all 0.2s ease;
+        }
+        .song-fav-inactive:hover {
+            color: #e01b24;
+            transform: scale(1.15);
+        }
+        .song-fav-active {
+            color: #e01b24;
+            transition: all 0.2s ease;
+        }
+        .song-fav-active:hover {
+            color: #ec2f38;
+            transform: scale(1.15);
+        }
+
+        /* Player control active state (Repeat, Shuffle, etc.) */
+        button.player-btn-active,
+        button.flat.player-btn-active {
             background-color: @accent_bg_color;
-            color: @accent_fg_color;
-            border: none;
-            outline: none;
-            box-shadow: none;
+            background: @accent_bg_color;
+            color: #000000;
+            border-radius: 9999px;
+            font-weight: bold;
+            box-shadow: 0 4px 12px @accent_shadow_45;
+            transition: all 0.2s ease;
         }
-        button.suggested-action:hover {
+        button.player-btn-active image,
+        button.flat.player-btn-active image,
+        button.player-btn-active label,
+        button.flat.player-btn-active label {
+            color: #000000;
+        }
+        button.player-btn-active:hover,
+        button.flat.player-btn-active:hover {
             background-color: @accent_hover_color;
-            border: none;
-            outline: none;
-            box-shadow: none;
+            background: @accent_hover_color;
+            color: #000000;
+            transform: scale(1.12);
         }
-        .album-cover {
-            border-radius: 6px;
+
+
+
+        /* Album details hero header view */
+        .album-details-hero {
+            border-radius: 16px;
+            padding: 24px;
+            background-color: alpha(@accent_bg_color, 0.08);
+            border: 1px solid alpha(@accent_bg_color, 0.15);
+            margin-bottom: 20px;
         }
-        .player-bar-art {
-            border-radius: 10px;
-            box-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
+        .album-details-cover {
+            border-radius: 12px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
         }
-        .player-bar-art:hover {
-            transform: scale(1.06);
-            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
-        }
-        .player-bar-art-fallback {
-            background: linear-gradient(135deg, @accent_bg_color, alpha(@accent_bg_color, 0.35));
-        }
-        .player-bar-art-fallback image {
-            color: alpha(#ffffff, 0.9);
-        }
-        .player-bar-art-image {
-            border-radius: 10px;
-        }
-        .player-bar .album-cover {
-            min-width: 56px;
-            min-height: 56px;
-        }
-        .visualizer-art {
-            min-width: 300px;
-            min-height: 300px;
-        }
-        .green-deck-header {
-            background-color: alpha(@window_bg_color, 0.45);
-            border-bottom: 1px solid alpha(currentColor, 0.08);
-        }
-        .discography-song-number {
-            font-size: 11px;
-            font-weight: 500;
-            opacity: 0.55;
-        }
-        .discography-song-number-current {
-            font-size: 11px;
-            font-weight: 700;
-            color: @accent_bg_color;
-            opacity: 1.0;
-        }
-        /* ListBox rows (album details, playlist, queue) */
-        .songs-list > row {
-            border-radius: 8px;
-            padding: 4px 12px;
-            margin: 1px 8px;
-            transition: background-color 0.15s ease;
-        }
-        .songs-list > row:hover {
-            background-color: alpha(@accent_bg_color, 0.04);
-        }
-        .songs-list > row:selected {
-            background-color: alpha(@accent_bg_color, 0.15);
-            color: @window_fg_color;
-        }
-        .songs-list > row:selected label {
-            color: @window_fg_color;
-        }
-        .songs-list > row:selected label.subtitle {
-            color: alpha(@window_fg_color, 0.6);
-        }
-        /* Gtk.ListView items (virtualised main songs view and search results) */
-        listview.songs-list > row {
-            border-radius: 8px;
-            padding: 2px 8px;
-            margin: 1px 8px;
-            transition: background-color 0.15s ease;
-        }
-        listview.songs-list > row:hover {
-            background-color: alpha(@accent_bg_color, 0.04);
-        }
-        listview.songs-list > row:selected {
-            background-color: alpha(@accent_bg_color, 0.15);
-            color: @window_fg_color;
-        }
-        listview.songs-list > row:selected label {
-            color: @window_fg_color;
-        }
-        listview.songs-list > row:selected label.subtitle {
-            color: alpha(@window_fg_color, 0.6);
-        }
-        .lyrics-line {
-            font-size: 16px;
-            padding: 6px 12px;
-            border-radius: 8px;
-            transition: all 0.3s cubic-bezier(0.25, 1, 0.5, 1);
-        }
-        .lyrics-line:hover {
-            background-color: alpha(currentColor, 0.06);
-        }
-        .lyrics-line-inactive {
-            color: alpha(@window_fg_color, 0.42);
-            font-weight: 500;
-        }
-        .lyrics-line-active {
-            color: @accent_bg_color;
+        .album-details-cover-fallback {
+            border-radius: 12px;
+            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+            color: #ffffff;
             font-weight: 800;
             font-size: 19px;
             background-color: alpha(@accent_bg_color, 0.12);
@@ -806,72 +666,3 @@ APP_CSS_TEMPLATE = """
             margin-bottom: 2px;
         }
 """
-
-
-def get_accent_colors(accent_hex: str | None = None) -> tuple[str, str, str, str, str]:
-    if accent_hex is None:
-        settings = load_settings()
-        accent_hex = settings.get("accent_color", "#1DB954")
-
-    hover_hex = HOVER_COLORS.get(accent_hex, accent_hex)
-    hex_clean = accent_hex.lstrip("#")
-    r = int(hex_clean[0:2], 16)
-    g = int(hex_clean[2:4], 16)
-    b = int(hex_clean[4:6], 16)
-    shadow_30 = f"rgba({r}, {g}, {b}, 0.3)"
-    shadow_40 = f"rgba({r}, {g}, {b}, 0.4)"
-    shadow_45 = f"rgba({r}, {g}, {b}, 0.45)"
-    return accent_hex, hover_hex, shadow_30, shadow_40, shadow_45
-
-
-def build_app_css(accent_hex: str | None = None) -> str:
-    accent_hex, hover_hex, shadow_30, shadow_40, shadow_45 = get_accent_colors(accent_hex)
-    css = APP_CSS_TEMPLATE
-    css = css.replace("ACCENT_HEX_PLACEHOLDER", accent_hex)
-    css = css.replace("ACCENT_HOVER_PLACEHOLDER", hover_hex)
-    css = css.replace("ACCENT_SHADOW_30_PLACEHOLDER", shadow_30)
-    css = css.replace("ACCENT_SHADOW_40_PLACEHOLDER", shadow_40)
-    css = css.replace("ACCENT_SHADOW_45_PLACEHOLDER", shadow_45)
-    return css
-
-
-def setup_window_css(
-    window,
-    css_provider: Gtk.CssProvider | None = None,
-    accent_hex: str | None = None,
-) -> Gtk.CssProvider:
-    if css_provider is None:
-        css_provider = Gtk.CssProvider()
-        Gtk.StyleContext.add_provider_for_display(
-            window.get_display(),
-            css_provider,
-            Gtk.STYLE_PROVIDER_PRIORITY_USER,
-        )
-    css_provider.load_from_string(build_app_css(accent_hex))
-    return css_provider
-
-
-def update_accent_colors_css(
-    window,
-    accent_provider: Gtk.CssProvider | None = None,
-    accent_hex: str | None = None,
-) -> Gtk.CssProvider:
-    accent_hex, hover_hex, shadow_30, shadow_40, shadow_45 = get_accent_colors(accent_hex)
-    accent_css = f"""
-        @define-color accent_bg_color {accent_hex};
-        @define-color accent_color {accent_hex};
-        @define-color accent_fg_color #ffffff;
-        @define-color accent_hover_color {hover_hex};
-        @define-color accent_shadow_30 {shadow_30};
-        @define-color accent_shadow_40 {shadow_40};
-        @define-color accent_shadow_45 {shadow_45};
-    """
-    if accent_provider is None:
-        accent_provider = Gtk.CssProvider()
-        Gtk.StyleContext.add_provider_for_display(
-            window.get_display(),
-            accent_provider,
-            Gtk.STYLE_PROVIDER_PRIORITY_USER + 10,
-        )
-    accent_provider.load_from_string(accent_css)
-    return accent_provider

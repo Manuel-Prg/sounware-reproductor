@@ -13,6 +13,12 @@ from mutagen.oggvorbis import OggVorbis
 from mutagen.oggopus import OggOpus
 from mutagen.id3 import ID3, APIC
 
+from soundwave.core.rust_bridge import (
+    is_rust_enabled,
+    rust_extract_embedded_art,
+    rust_is_music_file,
+    rust_read_metadata,
+)
 from soundwave.library.database.database import Song
 
 MUSIC_EXTENSIONS = {
@@ -26,6 +32,9 @@ COVER_FILENAMES = {"cover.jpg", "cover.png", "front.jpg", "front.png",
 
 
 def is_music_file(path: Path) -> bool:
+    rust_res = rust_is_music_file(path)
+    if rust_res is not None:
+        return rust_res
     return path.suffix.lower() in MUSIC_EXTENSIONS
 
 
@@ -54,6 +63,10 @@ def _detect_embedded_art(mfile, tags: dict) -> tuple[bool, str]:
 
 
 def read_metadata(filepath: str) -> Optional[Song]:
+    if is_rust_enabled():
+        data = rust_read_metadata(filepath)
+        return Song(**data) if data is not None else None
+
     path = Path(filepath)
     if not path.exists():
         return None
@@ -129,6 +142,11 @@ def read_metadata(filepath: str) -> Optional[Song]:
         else:
             guessed_title = stem.strip()
 
+        if guessed_artist.isdigit():
+            if not song.track_number:
+                song.track_number = int(guessed_artist)
+            guessed_artist = ""
+
         # Limpiar prefijo de número de pista si está en el título (ej: "01 Song Title" -> "Song Title")
         if guessed_title:
             guessed_title = re.sub(r"^\d+[\s._-]+", "", guessed_title).strip()
@@ -167,6 +185,9 @@ def read_metadata(filepath: str) -> Optional[Song]:
 
 
 def extract_embedded_art(filepath: str) -> Optional[bytes]:
+    if is_rust_enabled():
+        return rust_extract_embedded_art(filepath)
+
     try:
         mfile = MutagenFile(filepath)
         if mfile is None:

@@ -8,6 +8,16 @@ import urllib.error
 from pathlib import Path
 from typing import Optional
 
+from soundwave.core.rust_bridge import (
+    is_rust_enabled,
+    rust_extract_embedded_lyrics,
+    rust_get_lyrics,
+    rust_parse_lrc_file,
+    rust_parse_lrc_text,
+    rust_search_lrc_file,
+    rust_search_lrclib,
+)
+
 
 LRCLIB_BASE = "https://lrclib.net/api"
 _USER_AGENT = "Soundwave/1.0 (https://github.com/Manuel-Prg/soundwave)"
@@ -15,6 +25,8 @@ CACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "so
 
 # Regex para timestamps LRC: soporta . y : como separadores sub-segundos ej: [01:23.45] o [01:23:45]
 _TIME_TAG_PATTERN = re.compile(r"\[(\d+):(\d+)[\.:](\d+)\]")
+_INLINE_WORD_TAG_PATTERN = re.compile(r"<\d+:\d+(?:[\.:]\d+)?>")
+_SPEAKER_PREFIX_PATTERN = re.compile(r"^(?:v\d+|bg)\s*:\s*", re.IGNORECASE)
 _OFFSET_PATTERN = re.compile(r"\[offset:\s*([+-]?\d+)\]", re.IGNORECASE)
 
 
@@ -38,8 +50,16 @@ def _centiseconds_to_ms(cs_str: str) -> int:
         return int(cs_str[:3])
 
 
+def _to_lines(raw: Optional[list[tuple[int, str]]]) -> Optional[list[LyricsLine]]:
+    if not raw:
+        return None
+    return [LyricsLine(int(ts), str(txt)) for ts, txt in raw]
+
+
 def _parse_lrc_text(text: str) -> Optional[list[LyricsLine]]:
     """Parsea texto en formato LRC (sincronizado o no), soportando múltiples tags por línea y offset."""
+    if is_rust_enabled():
+        return _to_lines(rust_parse_lrc_text(text))
     lines = []
     global_offset = 0
 
@@ -60,6 +80,8 @@ def _parse_lrc_text(text: str) -> Optional[list[LyricsLine]]:
         tags = list(_TIME_TAG_PATTERN.finditer(line_str))
         if tags:
             lyric_text = _TIME_TAG_PATTERN.sub("", line_str).strip()
+            lyric_text = _INLINE_WORD_TAG_PATTERN.sub("", lyric_text).strip()
+            lyric_text = _SPEAKER_PREFIX_PATTERN.sub("", lyric_text).strip()
             if lyric_text:
                 for match in tags:
                     minutes, seconds, cs_str = match.groups()
@@ -86,6 +108,8 @@ def _parse_lrc_text(text: str) -> Optional[list[LyricsLine]]:
 def parse_lrc(filepath: Path) -> Optional[list[LyricsLine]]:
     if not filepath or not filepath.exists():
         return None
+    if is_rust_enabled():
+        return _to_lines(rust_parse_lrc_file(filepath))
     try:
         text = filepath.read_text(encoding="utf-8", errors="replace")
         return _parse_lrc_text(text)
@@ -97,6 +121,8 @@ def search_lrc_file(song_path: Path) -> Optional[list[LyricsLine]]:
     """Busca archivo .lrc junto al audio."""
     if not song_path or not song_path.exists():
         return None
+    if is_rust_enabled():
+        return _to_lines(rust_search_lrc_file(song_path))
     lrc_path = song_path.with_suffix(".lrc")
     if lrc_path.exists():
         return parse_lrc(lrc_path)
@@ -115,6 +141,8 @@ def extract_embedded_lyrics(filepath: Path) -> Optional[list[LyricsLine]]:
     """Extrae letras embebidas en las etiquetas de archivos MP3, FLAC, M4A, etc."""
     if not filepath or not filepath.exists():
         return None
+    if is_rust_enabled():
+        return _to_lines(rust_extract_embedded_lyrics(filepath))
     try:
         import mutagen
         mfile = mutagen.File(str(filepath))
@@ -218,6 +246,8 @@ def search_lrclib(
     duration: int = 0,
     song_path: Optional[Path] = None,
 ) -> Optional[list[LyricsLine]]:
+    if is_rust_enabled():
+        return _to_lines(rust_search_lrclib(artist, title, album, duration, song_path, CACHE_DIR))
     filename = str(song_path) if song_path else None
     clean_artist = _clean_query_field(artist)
     clean_title  = _clean_query_field(title, filename)
@@ -299,6 +329,9 @@ def get_lyrics(
     3. Caché local en ~/.cache/soundwave/lyrics/
     4. LRCLIB (con metadatos completos y fallback)
     """
+    if is_rust_enabled():
+        return _to_lines(rust_get_lyrics(artist, title, album, duration, song_path, CACHE_DIR))
+
     if song_path:
         # 1. Archivo local .lrc
         result = search_lrc_file(song_path)

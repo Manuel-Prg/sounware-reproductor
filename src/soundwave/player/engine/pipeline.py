@@ -2,6 +2,7 @@ import gi
 gi.require_version("Gst", "1.0")
 from gi.repository import Gst
 from typing import Optional
+from soundwave.core.rust_bridge import is_rust_enabled, rust_compute_engine_band_gains
 from soundwave.player.equalizer import gains_for_engine, clamp_gain
 
 
@@ -58,13 +59,16 @@ def attach_equalizer_to_playbin(playbin: Gst.Element, eq_name: str, spec_name: s
 
 
 def apply_equalizer_gains_to_elements(eq_list: tuple, eq_bands: list[float], n_bands: int, enabled: bool, preamp: float):
-    if len(eq_bands) != n_bands:
-        eq_bands = list(eq_bands) + [0.0] * (n_bands - len(eq_bands))
-        eq_bands = eq_bands[:n_bands]
-    
-    engine_bands = gains_for_engine(eq_bands, n_bands)
-    preamp_offset = preamp if enabled else 0.0
-    bands_to_apply = [clamp_gain(val + preamp_offset) for val in engine_bands] if enabled else [0.0] * 10
+    bands_to_apply = None
+    if is_rust_enabled():
+        bands_to_apply = rust_compute_engine_band_gains(eq_bands, n_bands, enabled, preamp)
+    if bands_to_apply is None:
+        if len(eq_bands) != n_bands:
+            eq_bands = list(eq_bands) + [0.0] * (n_bands - len(eq_bands))
+            eq_bands = eq_bands[:n_bands]
+        engine_bands = gains_for_engine(eq_bands, n_bands)
+        preamp_offset = preamp if enabled else 0.0
+        bands_to_apply = [clamp_gain(val + preamp_offset) for val in engine_bands] if enabled else [0.0] * 10
     
     for eq in eq_list:
         if eq:

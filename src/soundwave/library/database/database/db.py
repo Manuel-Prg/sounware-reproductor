@@ -4,6 +4,7 @@ import threading
 from pathlib import Path
 from typing import Optional
 
+from soundwave.core.rust_bridge import create_rust_database, is_rust_enabled
 from .models import (
     Song, Playlist, DB_DIR, DB_PATH,
     UNKNOWN_ARTIST, UNKNOWN_ALBUM, VARIOUS_ARTISTS, NO_GENRE
@@ -23,8 +24,22 @@ class Database:
         self.conn.execute("PRAGMA mmap_size=268435456")
         self.conn.execute("PRAGMA foreign_keys=ON")
         self._init_tables()
+        self._rust_db = create_rust_database(db_path)
         self._lock = threading.RLock()
         self._wrap_public_methods()
+
+    def _sync_py_conn(self):
+        try:
+            if self.conn.in_transaction:
+                self.conn.commit()
+        except Exception:
+            pass
+
+    def _active_rust_db(self):
+        if is_rust_enabled() and self._rust_db is not None:
+            self._sync_py_conn()
+            return self._rust_db
+        return None
 
     def _wrap_public_methods(self):
         import functools
@@ -115,6 +130,9 @@ class Database:
 
     # ---- Songs ----
     def add_song(self, song: Song) -> int:
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            return int(rdb.add_song(song.asdict()))
         cur = self.conn.execute("""
             INSERT INTO songs (filepath,title,artist,album,album_artist,
                 track_number,disc_number,duration,genre,year,composer,
@@ -148,6 +166,9 @@ class Database:
         return row[0]
 
     def add_songs_batch(self, songs: list[Song]) -> list[int]:
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            return [int(i) for i in rdb.add_songs_batch([s.asdict() for s in songs])]
         song_ids = []
         self.conn.execute("BEGIN TRANSACTION")
         try:
@@ -188,19 +209,41 @@ class Database:
             self.conn.rollback()
             raise
 
+    def scan_and_store_rust(self, directories: list[Path]) -> Optional[tuple[int, int]]:
+        rdb = self._active_rust_db()
+        if rdb is None:
+            return None
+        added, skipped = rdb.scan_and_store([str(d) for d in directories])
+        return int(added), int(skipped)
+
     def get_file_stats_map(self) -> dict[str, tuple[float, int]]:
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            return rdb.get_file_stats_map()
         cur = self.conn.execute("SELECT filepath, modified_at, file_size FROM songs")
         return {row["filepath"]: (float(row["modified_at"] or 0.0), int(row["file_size"] or 0)) for row in cur.fetchall()}
 
     def remove_song(self, song_id: int):
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            rdb.remove_song(int(song_id))
+            return
         self.conn.execute("DELETE FROM songs WHERE id = ?", (song_id,))
         self.conn.commit()
 
     def remove_song_by_path(self, filepath: str):
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            rdb.remove_song_by_path(filepath)
+            return
         self.conn.execute("DELETE FROM songs WHERE filepath = ?", (filepath,))
         self.conn.commit()
 
     def get_song(self, song_id: int) -> Optional[Song]:
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            d = rdb.get_song(int(song_id))
+            return Song(**d) if d else None
         row = self.conn.execute("SELECT * FROM songs WHERE id = ?", (song_id,)).fetchone()
         return self._row_to_song(row) if row else None
 
@@ -208,14 +251,24 @@ class Database:
         return self.get_song(song_id)
 
     def get_song_by_path(self, filepath: str) -> Optional[Song]:
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            d = rdb.get_song_by_path(filepath)
+            return Song(**d) if d else None
         row = self.conn.execute("SELECT * FROM songs WHERE filepath = ?", (filepath,)).fetchone()
         return self._row_to_song(row) if row else None
 
     def get_all_songs(self) -> list[Song]:
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            return [Song(**d) for d in rdb.get_all_songs()]
         rows = self.conn.execute("SELECT * FROM songs ORDER BY artist, album, track_number").fetchall()
         return [self._row_to_song(r) for r in rows]
 
     def search_songs(self, query: str) -> list[Song]:
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            return [Song(**d) for d in rdb.search_songs(query)]
         q = f"%{query}%"
         rows = self.conn.execute("""
             SELECT * FROM songs WHERE
@@ -229,6 +282,9 @@ class Database:
         return [self._row_to_song(r) for r in rows]
 
     def get_albums(self) -> list[dict]:
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            return list(rdb.get_albums())
         rows = self.conn.execute("""
             SELECT 
                 CASE WHEN album = '' OR album IS NULL THEN 'Álbum desconocido' ELSE album END as album,
@@ -250,6 +306,9 @@ class Database:
         return [dict(r) for r in rows]
 
     def get_artists(self) -> list[dict]:
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            return list(rdb.get_artists())
         rows = self.conn.execute("""
             SELECT 
                 CASE WHEN artist = '' OR artist IS NULL THEN 'Artista desconocido' ELSE artist END as artist,
@@ -264,6 +323,9 @@ class Database:
         return [dict(r) for r in rows]
 
     def get_songs_by_album(self, album: str, album_artist: str = "") -> list[Song]:
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            return [Song(**d) for d in rdb.get_songs_by_album(album, album_artist)]
         db_album = "" if album == UNKNOWN_ALBUM else album
         db_artist = "" if album_artist in (UNKNOWN_ARTIST, VARIOUS_ARTISTS, "") else album_artist
         if db_album == "":
@@ -285,6 +347,9 @@ class Database:
         return [self._row_to_song(r) for r in rows]
 
     def get_songs_by_artist(self, artist: str) -> list[Song]:
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            return [Song(**d) for d in rdb.get_songs_by_artist(artist)]
         db_artist = "" if artist == UNKNOWN_ARTIST else artist
         if db_artist == "":
             rows = self.conn.execute("""
@@ -299,6 +364,9 @@ class Database:
         return [self._row_to_song(r) for r in rows]
 
     def get_songs_by_genre(self, genre: str) -> list[Song]:
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            return [Song(**d) for d in rdb.get_songs_by_genre(genre)]
         if genre == NO_GENRE or not genre:
             rows = self.conn.execute("""
                 SELECT * FROM songs WHERE genre = '' OR genre IS NULL OR genre = ?
@@ -312,6 +380,10 @@ class Database:
         return [self._row_to_song(r) for r in rows]
 
     def update_play_count(self, song_id: int):
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            rdb.update_play_count(int(song_id))
+            return
         self.conn.execute("""
             UPDATE songs SET play_count = play_count + 1,
                 last_played = ? WHERE id = ?
@@ -320,6 +392,10 @@ class Database:
 
     def update_play_counts_batch(self, song_ids: list[int]):
         if not song_ids:
+            return
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            rdb.update_play_counts_batch([int(i) for i in song_ids])
             return
         now = time.time()
         self.conn.execute("BEGIN TRANSACTION")
@@ -334,13 +410,24 @@ class Database:
             self.conn.rollback()
             raise
 
+    def set_song_favorite(self, song_id: int, is_favorite: bool):
+        self.update_rating(song_id, 5 if is_favorite else 0)
+
     def update_rating(self, song_id: int, rating: int):
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            rdb.update_rating(int(song_id), int(rating))
+            return
         rating = max(0, min(5, rating))
         self.conn.execute("UPDATE songs SET rating = ? WHERE id = ?", (rating, song_id))
         self.conn.commit()
 
     def update_ratings_batch(self, ratings: dict[int, int]):
         if not ratings:
+            return
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            rdb.update_ratings_batch({int(k): int(v) for k, v in ratings.items()})
             return
         self.conn.execute("BEGIN TRANSACTION")
         try:
@@ -354,6 +441,9 @@ class Database:
 
     # ---- Playlists ----
     def create_playlist(self, name: str) -> int:
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            return int(rdb.create_playlist(name))
         now = time.time()
         cur = self.conn.execute(
             "INSERT INTO playlists (name, created_at, modified_at) VALUES (?, ?, ?)",
@@ -363,10 +453,17 @@ class Database:
         return cur.lastrowid
 
     def delete_playlist(self, playlist_id: int):
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            rdb.delete_playlist(int(playlist_id))
+            return
         self.conn.execute("DELETE FROM playlists WHERE id = ?", (playlist_id,))
         self.conn.commit()
 
     def get_playlists(self) -> list[Playlist]:
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            return [Playlist(**d) for d in rdb.get_playlists()]
         rows = self.conn.execute("SELECT * FROM playlists ORDER BY name").fetchall()
         playlists = []
         for r in rows:
@@ -381,6 +478,10 @@ class Database:
         return playlists
 
     def add_to_playlist(self, playlist_id: int, song_id: int):
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            rdb.add_to_playlist(int(playlist_id), int(song_id))
+            return
         max_pos = self.conn.execute(
             "SELECT COALESCE(MAX(position), -1) + 1 as pos FROM playlists_songs WHERE playlist_id = ?",
             (playlist_id,)
@@ -394,6 +495,10 @@ class Database:
         self.conn.commit()
 
     def remove_from_playlist(self, playlist_id: int, song_id: int):
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            rdb.remove_from_playlist(int(playlist_id), int(song_id))
+            return
         self.conn.execute(
             "DELETE FROM playlists_songs WHERE playlist_id = ? AND song_id = ?",
             (playlist_id, song_id)
@@ -403,6 +508,10 @@ class Database:
         self.conn.commit()
 
     def reorder_playlist(self, playlist_id: int, song_ids: list[int]):
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            rdb.reorder_playlist(int(playlist_id), [int(i) for i in song_ids])
+            return
         now = time.time()
         self.conn.execute("DELETE FROM playlists_songs WHERE playlist_id = ?", (playlist_id,))
         for i, sid in enumerate(song_ids):
@@ -415,6 +524,9 @@ class Database:
 
     # ---- Stats ----
     def get_stats(self) -> dict:
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            return dict(rdb.get_stats())
         stats = self.conn.execute("""
             SELECT COUNT(*) as total_songs,
                    COUNT(DISTINCT artist) as total_artists,
@@ -425,11 +537,19 @@ class Database:
         return dict(stats)
 
     def update_song_waveform(self, song_id: int, waveform_data: str):
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            rdb.update_song_waveform(int(song_id), waveform_data)
+            return
         self.conn.execute("UPDATE songs SET waveform_data = ? WHERE id = ?", (waveform_data, song_id))
         self.conn.commit()
 
     def update_waveforms_batch(self, waveforms: dict[int, str]):
         if not waveforms:
+            return
+        rdb = self._active_rust_db()
+        if rdb is not None:
+            rdb.update_waveforms_batch({int(k): str(v) for k, v in waveforms.items()})
             return
         self.conn.execute("BEGIN TRANSACTION")
         try:
@@ -460,4 +580,10 @@ class Database:
         )
 
     def close(self):
+        if getattr(self, "_rust_db", None) is not None:
+            try:
+                self._rust_db.close()
+            except Exception:
+                pass
+            self._rust_db = None
         self.conn.close()

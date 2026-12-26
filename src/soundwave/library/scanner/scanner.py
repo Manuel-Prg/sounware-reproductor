@@ -5,6 +5,7 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import Callable, Optional
 
+from soundwave.core.rust_bridge import is_rust_enabled, rust_scan_directories
 from soundwave.library.database.database import Database, Song
 from soundwave.library.metadata.metadata import is_music_file, read_metadata
 
@@ -24,6 +25,9 @@ class MusicScanner:
                          progress_cb: Optional[ProgressCallback] = None,
                          max_workers: Optional[int] = None) -> tuple[int, int]:
         self._cancelled = False
+        if is_rust_enabled():
+            return self._scan_directories_rust(directories, progress_cb)
+
         workers = max_workers or max(4, os.cpu_count() or 4)
         all_files: list[Path] = []
         for directory in directories:
@@ -113,6 +117,62 @@ class MusicScanner:
                 print(f"[Scanner] Error guardando lote final en BD: {e}")
 
         if progress_cb:
+            progress_cb(total, total, f"Completado: {added} añadidos/actualizados, {skipped} omitidos")
+
+        return added, skipped
+
+    def _scan_directories_rust(
+        self,
+        directories: list[Path],
+        progress_cb: Optional[ProgressCallback] = None,
+    ) -> tuple[int, int]:
+        existing_dirs = [d for d in directories if d.exists()]
+        for directory in directories:
+            if not directory.exists():
+                print(f"[Scanner] La carpeta no existe: {directory}")
+
+        if not existing_dirs:
+            if progress_cb:
+                progress_cb(0, 0, "No se encontraron archivos de música")
+            return 0, 0
+
+        if progress_cb:
+            progress_cb(0, 0, "Escaneando biblioteca con motor Rust...")
+
+        existing_stats = self.db.get_file_stats_map()
+        scan_out = rust_scan_directories(existing_dirs, existing_stats)
+        if scan_out is None:
+            return 0, 0
+
+        raw_songs, skipped = scan_out
+        total = len(raw_songs) + skipped
+
+        if total == 0:
+            if progress_cb:
+                progress_cb(0, 0, "No se encontraron archivos de música")
+            return 0, 0
+
+        if not raw_songs:
+            if progress_cb:
+                progress_cb(total, total, f"Sin cambios: {skipped} omitidos/inalterados")
+            return 0, skipped
+
+        added = 0
+        batch_size = 200
+        for start in range(0, len(raw_songs), batch_size):
+            if self._cancelled:
+                break
+            chunk = [Song(**item) for item in raw_songs[start : start + batch_size]]
+            try:
+                ids = self.db.add_songs_batch(chunk)
+                added += len(ids)
+            except Exception as e:
+                print(f"[Scanner] Error guardando lote en BD: {e}")
+            if progress_cb:
+                done = min(total, skipped + start + len(chunk))
+                progress_cb(done, total, f"Guardando lote ({added} canciones)...")
+
+        if progress_cb and not self._cancelled:
             progress_cb(total, total, f"Completado: {added} añadidos/actualizados, {skipped} omitidos")
 
         return added, skipped

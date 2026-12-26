@@ -1,6 +1,11 @@
 import time
 from pathlib import Path
 from typing import Optional
+from soundwave.core.rust_bridge import (
+    is_rust_enabled,
+    rust_export_playlist_to_m3u8,
+    rust_import_playlist_from_m3u8,
+)
 from soundwave.library.database.database import Database, Song
 from soundwave.library.metadata.metadata import read_metadata
 
@@ -12,6 +17,15 @@ def import_playlist_from_m3u8(db: Database, m3u8_path: Path) -> str:
     """
     if not m3u8_path.exists():
         raise FileNotFoundError(f"El archivo {m3u8_path} no existe.")
+
+    if is_rust_enabled() and hasattr(db, "db_path"):
+        if hasattr(db, "_sync_py_conn"):
+            db._sync_py_conn()
+        from soundwave.library.config.config import load_settings
+        music_dirs_raw = load_settings().get("music_directories", [])
+        rust_name = rust_import_playlist_from_m3u8(db.db_path, m3u8_path, music_dirs_raw)
+        if rust_name is not None:
+            return rust_name
 
     # Read lines of the file
     content = m3u8_path.read_text(encoding="utf-8", errors="ignore")
@@ -142,6 +156,11 @@ def export_playlist_to_m3u8(db: Database, playlist_id: int, target_path: Path, a
     Exports a playlist to M3U8 format. If also_export_file_based is True,
     also exports a .pls file with the same base name.
     """
+    if is_rust_enabled() and hasattr(db, "db_path"):
+        if hasattr(db, "_sync_py_conn"):
+            db._sync_py_conn()
+        if rust_export_playlist_to_m3u8(db.db_path, playlist_id, target_path, also_export_file_based):
+            return
     # Find the playlist
     playlists = db.get_playlists()
     playlist = next((pl for pl in playlists if pl.id == playlist_id), None)

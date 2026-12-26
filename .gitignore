@@ -19,3 +19,5 @@ Soundwave-x86_64.AppImage
 *~
 .DS_Store
 Thumbs.db
+target/
+rust/**/target/

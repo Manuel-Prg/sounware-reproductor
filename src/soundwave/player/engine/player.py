@@ -7,6 +7,11 @@ from pathlib import Path
 import random
 import re
 
+from soundwave.core.rust_bridge import (
+    is_rust_enabled,
+    rust_compute_replaygain_volume,
+    rust_parse_spectrum_structure,
+)
 from soundwave.library.database.database import Song
 from soundwave.player.queue_manager import QueueManager, RepeatMode
 from .types import (
@@ -206,23 +211,7 @@ class Player:
     def _apply_volume_with_gain(self):
         if not self._playbin:
             return
-        
-        factor = 1.0
-        if self._current_song:
-            mode = self._replaygain_mode
-
-            if mode == "track":
-                gain = getattr(self._current_song, "replaygain_track_gain", 0.0)
-                if gain != 0.0:
-                    factor = 10 ** (gain / 20.0)
-            elif mode == "album":
-                gain = getattr(self._current_song, "replaygain_album_gain", 0.0)
-                if gain == 0.0:
-                    gain = getattr(self._current_song, "replaygain_track_gain", 0.0)
-                if gain != 0.0:
-                    factor = 10 ** (gain / 20.0)
-
-        self._playbin.set_property("volume", self._volume * factor)
+        self._playbin.set_property("volume", self._get_target_volume_for_song(self._current_song))
 
     # --- Queue ---
 
@@ -368,6 +357,12 @@ class Player:
     # --- Internal ---
 
     def _get_target_volume_for_song(self, song: Optional[Song]) -> float:
+        if song and is_rust_enabled():
+            t_gain = float(getattr(song, "replaygain_track_gain", 0.0) or 0.0)
+            a_gain = float(getattr(song, "replaygain_album_gain", 0.0) or 0.0)
+            vol = rust_compute_replaygain_volume(self._volume, self._replaygain_mode, t_gain, a_gain)
+            if vol is not None:
+                return vol
         factor = 1.0
         if song:
             mode = self._replaygain_mode
@@ -560,6 +555,11 @@ class Player:
                             self._emit_spectrum(m_list)
                     except (TypeError, ValueError, IndexError):
                         struct_str = struct.to_string()
+                        if is_rust_enabled():
+                            m_list = rust_parse_spectrum_structure(struct_str)
+                            if m_list:
+                                self._emit_spectrum(m_list)
+                                return
                         match = _SPECTRUM_BRACES_RE.search(struct_str)
                         if not match:
                             match = _SPECTRUM_FLOAT_RE.search(struct_str)

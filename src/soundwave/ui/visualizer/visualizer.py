@@ -143,8 +143,8 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
         overlay_box.set_vexpand(True)
 
         self._art_clamp = Adw.Clamp()
-        self._art_clamp.set_maximum_size(300)
-        self._art_clamp.set_tightening_threshold(300)
+        self._art_clamp.set_maximum_size(308)
+        self._art_clamp.set_tightening_threshold(308)
         self._art_clamp.set_halign(Gtk.Align.CENTER)
         self._art_clamp.set_valign(Gtk.Align.CENTER)
         self._art_clamp.set_hexpand(False)
@@ -152,15 +152,16 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
 
         self._art_container = Gtk.Box()
         self._art_container.set_css_classes(["visualizer-art"])
+        self._art_container.set_overflow(Gtk.Overflow.HIDDEN)
         self._art_container.set_halign(Gtk.Align.CENTER)
         self._art_container.set_valign(Gtk.Align.CENTER)
         self._art_container.set_hexpand(False)
         self._art_container.set_vexpand(False)
-        self._art_container.set_size_request(300, 300)
+        self._art_container.set_size_request(308, 308)
 
         self._art_picture = Gtk.Picture()
         self._art_picture.set_can_shrink(True)
-        self._art_picture.set_size_request(300, 300)
+        self._art_picture.set_size_request(308, 308)
         self._art_picture.set_content_fit(Gtk.ContentFit.COVER)
         self._art_picture.set_css_classes(["album-cover", "visualizer-art-image"])
         self._art_picture.set_halign(Gtk.Align.CENTER)
@@ -205,7 +206,13 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
         labels_box.append(self._artist_label)
 
         self._audio_info_label = Gtk.Label(label="")
+        self._audio_info_label.set_halign(Gtk.Align.CENTER)
         self._audio_info_label.add_css_class("visualizer-audio-info")
+        self._audio_info_label.set_visible(False)
+        self._audio_info_label.connect(
+            "notify::label",
+            lambda lbl, _pspec: lbl.set_visible(bool(lbl.get_text().strip())),
+        )
         labels_box.append(self._audio_info_label)
 
         overlay_box.append(labels_box)
@@ -231,6 +238,9 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
         ri, gi, bi = int(ar * 255), int(ag * 255), int(ab * 255)
 
         css_parts.append(f"""
+        .visualizer-art {{
+            box-shadow: 0 20px 48px rgba(0, 0, 0, 0.58), 0 0 40px rgba({ri}, {gi}, {bi}, 0.22);
+        }}
         .discography-song-title-current,
         .discography-song-duration-current,
         .discography-song-icon-current {{

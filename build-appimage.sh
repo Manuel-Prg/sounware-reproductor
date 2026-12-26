@@ -25,6 +25,15 @@ cp -r data "${APPDIR}/usr/bin/soundwave/data"
 python3 -m venv "${APPDIR}/usr/python"
 "${APPDIR}/usr/python/bin/pip" install mutagen pydbus dbus-python PyGObject requests --no-cache-dir
 
+# 2b. Compilar e integrar el backend nativo en Rust (soundwave_core) si cargo está disponible
+if command -v cargo >/dev/null 2>&1; then
+    echo "Compilando soundwave_core (Rust) para AppImage..."
+    "${APPDIR}/usr/python/bin/pip" install maturin --no-cache-dir
+    PYO3_USE_ABI3_FORWARD_COMPATIBILITY=1 "${APPDIR}/usr/python/bin/pip" install ./rust/soundwave_core --no-build-isolation --no-cache-dir
+else
+    echo "Aviso: 'cargo' no encontrado; el AppImage usará el backend Python de respaldo."
+fi
+
 # 3. Desktop file e íconos (requeridos por linuxdeploy y KDE Plasma/freedesktop)
 cat > "${APPDIR}/usr/share/applications/${APP_ID}.desktop" <<EOF
 [Desktop Entry]

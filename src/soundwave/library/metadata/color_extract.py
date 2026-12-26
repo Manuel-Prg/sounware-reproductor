@@ -6,6 +6,12 @@ from collections import Counter
 from pathlib import Path
 from typing import Optional
 
+from soundwave.core.rust_bridge import (
+    is_rust_enabled,
+    rust_extract_dominant_colors,
+    rust_get_theme_colors_from_art,
+)
+
 
 def _validate_image_file(image_path: Path) -> bool:
     """Validate that image file exists and has valid format."""
@@ -46,6 +52,11 @@ def extract_dominant_colors(
     num_colors: int = 3,
     sample_size: int = 64
 ) -> list[tuple[int, int, int]]:
+    if is_rust_enabled():
+        rust_colors = rust_extract_dominant_colors(image_path, num_colors, sample_size)
+        if rust_colors is not None:
+            return rust_colors
+
     try:
         # Validate image file before attempting to load with GdkPixbuf
         if not _validate_image_file(image_path):
@@ -136,6 +147,11 @@ def is_light_color(r: int, g: int, b: int) -> bool:
 def get_theme_colors_from_art(
     art_path: Optional[Path | str]
 ) -> tuple[str, str, str]:
+    if is_rust_enabled():
+        rust_theme = rust_get_theme_colors_from_art(art_path)
+        if rust_theme is not None:
+            return rust_theme
+
     bg_hex = "#1DB954"
     accent_hex = "#1ED760"
     fg_hex = "#000000"

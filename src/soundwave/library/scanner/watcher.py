@@ -1,7 +1,10 @@
 import os
 from pathlib import Path
 from gi.repository import Gio, GLib
-from typing import Callable
+from typing import Callable, Optional
+
+from soundwave.core.rust_bridge import create_rust_watcher
+
 
 class FolderWatcher:
     def __init__(self, callback: Callable[[Path, str], None]):
@@ -11,11 +14,35 @@ class FolderWatcher:
         """
         self.callback = callback
         self.monitors = {}  # path -> (monitor, handler_id)
+        self._rust_watcher = None
+        self._poll_timer_id: Optional[int] = None
 
     def start_watching(self, paths: list[Path]):
         self.stop()
+        rw = create_rust_watcher()
+        if rw is not None:
+            try:
+                rw.start_watching([str(Path(p).resolve()) for p in paths])
+                self._rust_watcher = rw
+                self._poll_timer_id = GLib.timeout_add(250, self._poll_rust_events)
+                return
+            except Exception as e:
+                print(f"[Watcher] Fallback a Gio.FileMonitor: {e}")
+                self._rust_watcher = None
+
         for p in paths:
             self._watch_recursive(Path(p))
+
+    def _poll_rust_events(self) -> bool:
+        if self._rust_watcher is None:
+            self._poll_timer_id = None
+            return False
+        for path_str, event_name in self._rust_watcher.poll_events():
+            try:
+                self.callback(Path(path_str), event_name)
+            except Exception as e:
+                print(f"[Watcher] Error en callback de evento: {e}")
+        return True
 
     def _watch_recursive(self, path: Path):
         path = path.resolve()
@@ -66,6 +93,18 @@ class FolderWatcher:
                 self.callback(filepath, "modified")
 
     def stop(self):
+        if self._poll_timer_id is not None:
+            try:
+                GLib.source_remove(self._poll_timer_id)
+            except Exception:
+                pass
+            self._poll_timer_id = None
+        if self._rust_watcher is not None:
+            try:
+                self._rust_watcher.stop()
+            except Exception:
+                pass
+            self._rust_watcher = None
         for path, (monitor, handler_id) in list(self.monitors.items()):
             try:
                 monitor.disconnect(handler_id)

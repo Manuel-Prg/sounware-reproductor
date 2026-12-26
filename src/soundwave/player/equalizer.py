@@ -4,6 +4,14 @@ para el ecualizador gráfico de Soundwave.
 """
 from __future__ import annotations
 
+from soundwave.core.rust_bridge import (
+    is_rust_enabled,
+    rust_clamp_gain,
+    rust_gains_for_engine,
+    rust_get_eq_preset,
+    rust_interpolate_gains,
+)
+
 # ──────────────────────────────────────────────────────────────────
 # Frecuencias estándar ISO por número de bandas
 # ──────────────────────────────────────────────────────────────────
@@ -67,6 +75,10 @@ _PRESETS_10: dict[str, list[float]] = {
 def _interpolate_gains(src_freqs: list[float], src_gains: list[float],
                        dst_freqs: list[float]) -> list[float]:
     """Log-linear interpolation of gains from one frequency grid to another."""
+    if is_rust_enabled():
+        res = rust_interpolate_gains(src_freqs, src_gains, dst_freqs)
+        if res is not None:
+            return res
     import math
     result = []
     for f in dst_freqs:
@@ -93,6 +105,10 @@ def get_preset_names() -> list[str]:
 def get_preset(name: str, n_bands: int = 10) -> list[float]:
     """Return preset gains re-sampled to the requested number of bands."""
     user_presets = get_user_presets()
+    if is_rust_enabled():
+        res = rust_get_eq_preset(name, n_bands, user_presets)
+        if res is not None:
+            return res
     if name in user_presets:
         stored_gains = user_presets[name]
         if len(stored_gains) == n_bands:
@@ -141,6 +157,10 @@ def gains_for_engine(ui_bands: list[float], n_bands: int) -> list[float]:
     Convert UI gains (n_bands long) to a 10-element list suitable for
     the engine's equalizer-10bands element.
     """
+    if is_rust_enabled():
+        res = rust_gains_for_engine(ui_bands, n_bands)
+        if res is not None:
+            return res
     if n_bands == 10:
         return list(ui_bands)
 
@@ -159,5 +179,9 @@ GAIN_STEP = 0.5
 
 
 def clamp_gain(value: float) -> float:
+    if is_rust_enabled():
+        res = rust_clamp_gain(value)
+        if res is not None:
+            return res
     return max(GAIN_MIN, min(GAIN_MAX, value))
 

@@ -9,6 +9,8 @@ import re
 from pathlib import Path
 from typing import Optional
 
+from soundwave.core.rust_bridge import is_rust_enabled, rust_parse_autoeq_parametric
+
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "soundwave"
 HEADPHONE_PRESETS_FILE = CONFIG_DIR / "headphone_presets.json"
 
@@ -80,6 +82,10 @@ def parse_autoeq_parametric(text: str, target_freqs: list[float]) -> tuple[list[
 
     Returns: (gains_list, preamp_db)
     """
+    if is_rust_enabled():
+        res = rust_parse_autoeq_parametric(text, target_freqs)
+        if res is not None:
+            return res
     filters = []
     preamp_db = 0.0
 

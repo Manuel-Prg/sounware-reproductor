@@ -76,10 +76,28 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         self._library_view.connect_queue_song(self._on_queue_song)
         self._library_view.search_entry.connect("search-changed", self._on_search_changed)
 
-        # SplitView: sidebar + content
+        # Lyrics panel on the right side of the main content area (hidden by default)
+        self._lyrics_view = LyricsView()
+        self._lyrics_view.set_visible(False)
+        self._lyrics_view.set_size_request(340, -1)
+        self._lyrics_view.set_vexpand(True)
+        self._lyrics_view.set_hexpand(False)
+        self._lyrics_view.set_seek_callback(self._on_lyrics_seek)
+        self._lyrics_view.set_close_callback(self._on_toggle_lyrics)
+
+        # Content row: main library/visualizer on the left + full-height lyrics panel on the right
+        self._library_view.set_hexpand(True)
+        self._library_view.set_vexpand(True)
+        self._content_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        self._content_row.set_hexpand(True)
+        self._content_row.set_vexpand(True)
+        self._content_row.append(self._library_view)
+        self._content_row.append(self._lyrics_view)
+
+        # SplitView: left navigation sidebar + (center content + right lyrics panel)
         self._split_view = Adw.OverlaySplitView()
         self._split_view.set_sidebar(self._sidebar)
-        self._split_view.set_content(self._library_view)
+        self._split_view.set_content(self._content_row)
         self._split_view.set_min_sidebar_width(240)
         self._split_view.set_max_sidebar_width(300)
         self._split_view.set_vexpand(True)
@@ -96,13 +114,6 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         self._player_bar.connect_navigate_album(self._on_toggle_visualizer)
         self._player_bar.connect_toggle_lyrics(self._on_toggle_lyrics)
         self._main_box.append(self._player_bar)
-
-        # Lyrics panel (hidden by default)
-        self._lyrics_view = LyricsView()
-        self._lyrics_view.set_visible(False)
-        self._lyrics_view.set_size_request(-1, 320)
-        self._lyrics_view.set_seek_callback(self._on_lyrics_seek)
-        self._main_box.append(self._lyrics_view)
 
         # Mini player (hidden initially)
         self._mini_player = MiniPlayer(player)
@@ -382,6 +393,8 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
     def _on_toggle_lyrics(self):
         visible = not self._lyrics_view.get_visible()
         self._lyrics_view.set_visible(visible)
+        if hasattr(self._player_bar, "set_lyrics_active"):
+            self._player_bar.set_lyrics_active(visible)
         if visible and self.player.get_current_song():
             self._lyrics_view.load_song(self.player.get_current_song())
 

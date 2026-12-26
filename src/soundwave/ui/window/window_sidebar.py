@@ -51,7 +51,7 @@ class WindowSidebarMixin:
         style_manager.connect("notify::dark", lambda *args: self._update_sidebar_logo())
 
         title_label = Gtk.Label(label="Soundwave")
-        title_label.add_css_class("title")
+        title_label.add_css_class("sidebar-brand-title")
         title_label.set_halign(Gtk.Align.START)
         brand_box.append(title_label)
 
@@ -101,15 +101,37 @@ class WindowSidebarMixin:
             row.set_css_classes(["sidebar-row"])
             row._view_id = view_id
 
-            # Create a suffix label for the count
+            # Create a pill suffix badge for the count (auto-hidden when empty)
             count_label = Gtk.Label()
-            count_label.add_css_class("dim-label")
-            count_label.set_margin_end(6)
+            count_label.add_css_class("sidebar-badge")
+            count_label.set_valign(Gtk.Align.CENTER)
+            count_label.set_margin_end(4)
+            count_label.set_visible(False)
+            count_label.connect(
+                "notify::label",
+                lambda lbl, _pspec: lbl.set_visible(bool(lbl.get_text().strip())),
+            )
             row.add_suffix(count_label)
             self._sidebar_count_labels[view_id] = count_label
 
             self._sidebar_list.append(row)
 
+        def _sidebar_header_func(row, _before):
+            vid = getattr(row, "_view_id", "")
+            if vid == "all":
+                hdr = Gtk.Label(label="EXPLORAR")
+                hdr.set_xalign(0.0)
+                hdr.set_css_classes(["sidebar-section-label", "sidebar-section-first"])
+                row.set_header(hdr)
+            elif vid == "smart":
+                hdr = Gtk.Label(label="COLECCIONES")
+                hdr.set_xalign(0.0)
+                hdr.set_css_classes(["sidebar-section-label"])
+                row.set_header(hdr)
+            else:
+                row.set_header(None)
+
+        self._sidebar_list.set_header_func(_sidebar_header_func)
         self._sidebar_list.connect("row-activated", self._on_sidebar_row_activated)
 
         # Select first

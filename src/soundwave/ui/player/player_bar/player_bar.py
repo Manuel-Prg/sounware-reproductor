@@ -62,12 +62,12 @@ class PlayerBar(Gtk.Overlay):
         self.add_overlay(self._bar_box)
 
         # Left: album art + song info
-        left_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        left_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=12)
         left_box.set_hexpand(False)
-        left_box.set_size_request(200, -1)
-        left_box.set_margin_start(12)
-        left_box.set_margin_top(4)
-        left_box.set_margin_bottom(4)
+        left_box.set_size_request(230, -1)
+        left_box.set_margin_start(6)
+        left_box.set_margin_top(2)
+        left_box.set_margin_bottom(2)
         left_box.set_valign(Gtk.Align.CENTER)
 
         art_gesture = Gtk.GestureClick()
@@ -75,7 +75,8 @@ class PlayerBar(Gtk.Overlay):
 
         self._art_box = Gtk.Overlay()
         self._art_box.set_css_classes(["player-bar-art"])
-        self._art_box.set_size_request(48, 48)
+        self._art_box.set_overflow(Gtk.Overflow.HIDDEN)
+        self._art_box.set_size_request(52, 52)
         self._art_box.set_halign(Gtk.Align.START)
         self._art_box.set_valign(Gtk.Align.CENTER)
 
@@ -107,19 +108,21 @@ class PlayerBar(Gtk.Overlay):
         self._art_box.add_overlay(self._art_image)
         left_box.append(self._art_box)
 
-        info_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=1)
+        info_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
         info_box.set_valign(Gtk.Align.CENTER)
 
         self._title_label = Gtk.Label(label="Sin reproducción")
         self._title_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self._title_label.set_max_width_chars(24)
         self._title_label.set_xalign(0)
-        self._title_label.set_css_classes(["heading"])
+        self._title_label.set_css_classes(["player-bar-title"])
         info_box.append(self._title_label)
 
         self._artist_label = Gtk.Label(label="")
         self._artist_label.set_ellipsize(Pango.EllipsizeMode.END)
+        self._artist_label.set_max_width_chars(26)
         self._artist_label.set_xalign(0)
-        self._artist_label.add_css_class("caption")
+        self._artist_label.set_css_classes(["player-bar-artist"])
         info_box.append(self._artist_label)
 
         left_box.append(info_box)
@@ -133,13 +136,19 @@ class PlayerBar(Gtk.Overlay):
 
         self._bar_box.set_start_widget(left_box)
 
-        # Center: playback controls
-        center_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=2)
+        # Center: playback controls + wide responsive waveform scrubber
+        center_clamp = Adw.Clamp()
+        center_clamp.set_maximum_size(560)
+        center_clamp.set_tightening_threshold(340)
+        center_clamp.set_hexpand(True)
+        center_clamp.set_valign(Gtk.Align.CENTER)
+
+        center_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
         center_box.set_hexpand(True)
-        center_box.set_halign(Gtk.Align.CENTER)
+        center_box.set_halign(Gtk.Align.FILL)
         center_box.set_valign(Gtk.Align.CENTER)
 
-        controls_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
+        controls_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
         controls_box.set_halign(Gtk.Align.CENTER)
         controls_box.set_valign(Gtk.Align.CENTER)
 
@@ -152,7 +161,7 @@ class PlayerBar(Gtk.Overlay):
 
         self._play_button = Gtk.Button.new_from_icon_name("media-playback-start-symbolic")
         self._play_button.set_css_classes(["play-button-main", "circular"])
-        self._play_button.set_size_request(38, 38)
+        self._play_button.set_size_request(42, 42)
         self._play_button.set_valign(Gtk.Align.CENTER)
         self._play_button.connect("clicked", lambda b: self._on_play_pause())
         self._play_button.set_tooltip_text("Reproducir/Pausar (Space)")
@@ -168,30 +177,34 @@ class PlayerBar(Gtk.Overlay):
         center_box.append(controls_box)
 
         # Progress bar
-        progress_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
-        progress_box.set_halign(Gtk.Align.CENTER)
+        progress_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        progress_box.set_halign(Gtk.Align.FILL)
+        progress_box.set_hexpand(True)
         progress_box.set_valign(Gtk.Align.CENTER)
-        progress_box.set_size_request(240, -1)
+        progress_box.set_size_request(320, -1)
 
         self._time_label = Gtk.Label(label="0:00")
-        self._time_label.add_css_class("caption")
+        self._time_label.set_css_classes(["player-time-label"])
+        self._time_label.set_xalign(1.0)
         self._time_label.set_valign(Gtk.Align.CENTER)
         progress_box.append(self._time_label)
 
         self._progress_scale = WaveformProgressBar(seek_callback=self._on_waveform_seek)
-        self._progress_scale.set_size_request(200, 20)
+        self._progress_scale.set_size_request(280, 24)
         self._progress_scale.set_hexpand(True)
         self._progress_scale.set_valign(Gtk.Align.CENTER)
         self._progress_scale.set_sensitive(False)
         progress_box.append(self._progress_scale)
 
         self._duration_label = Gtk.Label(label="0:00")
-        self._duration_label.add_css_class("caption")
+        self._duration_label.set_css_classes(["player-time-label"])
+        self._duration_label.set_xalign(0.0)
         self._duration_label.set_valign(Gtk.Align.CENTER)
         progress_box.append(self._duration_label)
 
         center_box.append(progress_box)
-        self._bar_box.set_center_widget(center_box)
+        center_clamp.set_child(center_box)
+        self._bar_box.set_center_widget(center_clamp)
 
         # Right: volume + extras
         right_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=4)
@@ -357,6 +370,13 @@ class PlayerBar(Gtk.Overlay):
         else:
             self._progress_scale.set_waveform([])
 
+    def _update_fav_btn_state(self, song):
+        if not song:
+            self._is_loved = False
+        else:
+            self._is_loved = bool(getattr(song, "is_favorite", (getattr(song, "rating", 0) or 0) >= 4))
+        self._update_fav_btn_ui()
+
     def _update_fav_btn_ui(self):
         if self._is_loved:
             self._fav_btn.set_css_classes(["flat", "circular", "song-fav-active"])
@@ -376,6 +396,16 @@ class PlayerBar(Gtk.Overlay):
 
         if self._db and song.id:
             self._db.set_song_favorite(song.id, new_loved)
+            song.rating = 5 if new_loved else 0
+
+        native = self.get_native()
+        if native:
+            lib_view = getattr(native, "_library_view", None)
+            vis_view = getattr(lib_view, "_visualizer_view", None) if lib_view else None
+            if vis_view and hasattr(vis_view, "_update_fav_btn_state"):
+                vis_view._update_fav_btn_state(song)
+            if hasattr(native, "_refresh_library"):
+                GLib.idle_add(native._refresh_library)
 
         if self._lastfm and self._lastfm.is_authenticated():
             def sync_lastfm():
@@ -495,6 +525,13 @@ class PlayerBar(Gtk.Overlay):
             self._art_image.set_visible(False)
             self._art_fallback.set_visible(True)
             self._reset_bar_theme_colors()
+
+    def set_lyrics_active(self, active: bool):
+        if hasattr(self, "_lyrics_button") and self._lyrics_button:
+            if active:
+                self._lyrics_button.set_css_classes(["flat", "circular", "player-btn-active"])
+            else:
+                self._lyrics_button.set_css_classes(["flat", "circular"])
 
     def set_fullscreen_state(self, is_fullscreen: bool):
         if hasattr(self, "_fs_button") and self._fs_button:

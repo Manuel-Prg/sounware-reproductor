@@ -50,5 +50,6 @@ if [ "$SESSION_TYPE" = "wayland" ]; then
     fi
 fi
 
-# 4. Ejecutar usando el intérprete de python del entorno virtual y configurando PYTHONPATH
+# 4. Mostrar estado del backend (Rust nativo vs fallback Python) y ejecutar
+PYTHONPATH="$DIR/src" "$DIR/.venv/bin/python" -c "from soundwave.core.rust_bridge import get_backend_info; print(' [Backend]', get_backend_info())"
 PYTHONPATH="$DIR/src" "$DIR/.venv/bin/python" -m soundwave "$@"

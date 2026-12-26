@@ -5,11 +5,25 @@ from pathlib import Path
 from typing import Dict, Any, Optional
 import requests
 
+from soundwave.core.rust_bridge import (
+    is_rust_enabled,
+    rust_export_library_dict,
+    rust_import_library_dict,
+    rust_sync_with_local_folder,
+    rust_sync_with_webdav,
+)
+
 def export_library_to_dict(db) -> dict:
     """
     Exports song metadata (ratings, play counts, last played times) and playlists
     to a portable dictionary representation.
     """
+    if is_rust_enabled() and hasattr(db, "db_path"):
+        if hasattr(db, "_sync_py_conn"):
+            db._sync_py_conn()
+        rust_data = rust_export_library_dict(db.db_path)
+        if rust_data is not None:
+            return rust_data
     cursor = db.conn.execute(
         "SELECT filepath, title, artist, album, play_count, rating, last_played FROM songs"
     )
@@ -106,6 +120,12 @@ def import_library_from_dict(db, data: dict):
     if not isinstance(data, dict) or "songs" not in data:
         return
 
+    if is_rust_enabled() and hasattr(db, "db_path"):
+        if hasattr(db, "_sync_py_conn"):
+            db._sync_py_conn()
+        if rust_import_library_dict(db.db_path, data):
+            return
+
     local_songs = db.conn.execute(
         "SELECT id, filepath, title, artist, album, play_count, rating, last_played FROM songs"
     ).fetchall()
@@ -161,6 +181,12 @@ def sync_with_local_folder(db, folder_path: str) -> bool:
     """
     Syncs the library database with a JSON file in a local folder (e.g. Syncthing).
     """
+    if is_rust_enabled() and hasattr(db, "db_path"):
+        if hasattr(db, "_sync_py_conn"):
+            db._sync_py_conn()
+        rust_ok = rust_sync_with_local_folder(db.db_path, folder_path)
+        if rust_ok is not None:
+            return rust_ok
     path = Path(folder_path)
     if not path.exists() or not path.is_dir():
         print(f"[Sync] Carpeta local '{folder_path}' no existe o no es un directorio.", file=sys.stderr)
@@ -193,6 +219,12 @@ def sync_with_webdav(db, webdav_url: str, username: str, password: str, remote_f
     """
     Syncs the library database with a JSON file hosted on a WebDAV server.
     """
+    if is_rust_enabled() and hasattr(db, "db_path"):
+        if hasattr(db, "_sync_py_conn"):
+            db._sync_py_conn()
+        rust_ok = rust_sync_with_webdav(db.db_path, webdav_url, username, password, remote_filename)
+        if rust_ok is not None:
+            return rust_ok
     url = webdav_url.rstrip("/") + "/" + remote_filename
     
     # 1. Download

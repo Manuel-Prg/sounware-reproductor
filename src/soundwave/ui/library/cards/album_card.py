@@ -23,15 +23,15 @@ def _load_scaled_texture(path: Path, size: int = 120) -> Optional[Gdk.Texture]:
 
 
 def build_album_card_widget(view, album: dict) -> Gtk.Box:
-    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-    box.set_size_request(140, -1)
+    box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=6)
+    box.set_size_request(148, -1)
     box.add_css_class("album-card")
     box.set_halign(Gtk.Align.CENTER)
     box.set_valign(Gtk.Align.START)
     box.set_hexpand(False)
 
     overlay = Gtk.Overlay()
-    overlay.set_size_request(120, 120)
+    overlay.set_size_request(132, 132)
     overlay.set_halign(Gtk.Align.CENTER)
     overlay.set_valign(Gtk.Align.CENTER)
     overlay.set_hexpand(False)
@@ -43,33 +43,40 @@ def build_album_card_widget(view, album: dict) -> Gtk.Box:
         for ext in (".jpg", ".png"):
             cached = ART_CACHE_DIR / f"{rep_id}{ext}"
             if cached.exists():
-                art_texture = _load_scaled_texture(cached, 120)
+                art_texture = _load_scaled_texture(cached, 136)
                 if art_texture:
                     break
         if not art_texture:
             try:
                 art_path = get_art_path(rep_id, view.db)
                 if art_path and art_path.exists():
-                    art_texture = _load_scaled_texture(art_path, 120)
+                    art_texture = _load_scaled_texture(art_path, 136)
             except Exception as e:
                 print(f"Error getting art path for {rep_id}: {e}")
 
     view_mode = getattr(view, "_album_view_mode", "circle")
 
     if view_mode == "grid":
+        clip_box = Gtk.Box()
+        clip_box.add_css_class("album-cover-clip")
+        clip_box.set_overflow(Gtk.Overflow.HIDDEN)
+        clip_box.set_size_request(132, 132)
+        clip_box.set_halign(Gtk.Align.CENTER)
+        clip_box.set_valign(Gtk.Align.CENTER)
+
         if art_texture:
             img = Gtk.Picture.new_for_paintable(art_texture)
-            img.set_size_request(120, 120)
+            img.set_size_request(132, 132)
             img.set_content_fit(Gtk.ContentFit.COVER)
             img.set_halign(Gtk.Align.CENTER)
             img.set_valign(Gtk.Align.CENTER)
             img.set_hexpand(False)
             img.set_vexpand(False)
             img.add_css_class("album-cover-container")
-            overlay.set_child(img)
+            clip_box.append(img)
         else:
             fallback = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)
-            fallback.set_size_request(120, 120)
+            fallback.set_size_request(132, 132)
             fallback.set_halign(Gtk.Align.CENTER)
             fallback.set_valign(Gtk.Align.CENTER)
             fallback.set_hexpand(False)
@@ -91,9 +98,10 @@ def build_album_card_widget(view, album: dict) -> Gtk.Box:
             provider = Gtk.CssProvider()
             provider.load_from_string(f".album-fallback-square {{ background-color: {bg_color}; }}")
             fallback.get_style_context().add_provider(provider, Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION)
-            overlay.set_child(fallback)
+            clip_box.append(fallback)
+        overlay.set_child(clip_box)
     else:
-        avatar = Adw.Avatar(size=120, text=album["album"], show_initials=True)
+        avatar = Adw.Avatar(size=132, text=album["album"], show_initials=True)
         if art_texture:
             avatar.set_custom_image(art_texture)
         avatar.set_halign(Gtk.Align.CENTER)

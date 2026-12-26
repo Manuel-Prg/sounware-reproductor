@@ -61,6 +61,9 @@ def build_query(rules: dict) -> tuple[str, list]:
 
 
 def evaluate_rules(db: Database, rules: dict) -> list[Song]:
+    rdb = db._active_rust_db() if hasattr(db, "_active_rust_db") else None
+    if rdb is not None:
+        return [Song(**d) for d in rdb.evaluate_smart_rules(rules)]
     query, params = build_query(rules)
     rows = db.conn.execute(query, params).fetchall()
     return [db._row_to_song(r) for r in rows]

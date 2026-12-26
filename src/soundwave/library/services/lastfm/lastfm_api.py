@@ -7,6 +7,7 @@ import urllib.parse
 import urllib.error
 from typing import Optional
 
+from soundwave.core.rust_bridge import is_rust_enabled, rust_lastfm_request, rust_lastfm_sign
 from .lastfm_config import BASE_URL
 from .lastfm_error import LastFMError
 
@@ -20,6 +21,13 @@ class LastFMAPIClient:
 
     def request(self, params: dict) -> dict:
         """Make a signed request to Last.fm API."""
+        if is_rust_enabled():
+            try:
+                res = rust_lastfm_request(BASE_URL, params)
+                if res is not None:
+                    return res
+            except Exception as e:
+                raise LastFMError(str(e))
         data = urllib.parse.urlencode(params).encode()
         req = urllib.request.Request(BASE_URL, data=data)
         try:
@@ -51,6 +59,10 @@ class LastFMAPIClient:
 
     def sign(self, params: dict) -> str:
         """Generate MD5 signature for API request."""
+        if is_rust_enabled():
+            sig = rust_lastfm_sign(params, self.api_secret or "")
+            if sig is not None:
+                return sig
         sorted_params = sorted(
             (k, v) for k, v in params.items() if k != "format"
         )

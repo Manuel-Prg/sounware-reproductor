@@ -118,8 +118,9 @@ class LibraryView(
         self._header.pack_start(self._create_playlist_btn)
 
         self.search_entry = Gtk.SearchEntry()
+        self.search_entry.add_css_class("pill-search-entry")
         self.search_entry.set_placeholder_text("Buscar canciones, artistas...")
-        self.search_entry.set_size_request(240, -1)
+        self.search_entry.set_size_request(250, -1)
         self._header.pack_end(self.search_entry)
 
         self._sort_btn = Gtk.MenuButton()

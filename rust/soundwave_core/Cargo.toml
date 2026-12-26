@@ -1,0 +1,49 @@
+[package]
+name = "soundwave_core"
+version = "0.2.0"
+edition = "2021"
+description = "Backend nativo completo en Rust para Soundwave (Fases 1-4: escáner, metadatos, waveforms, colores, SQLite, playlists, watcher, letras, Last.fm, sync y DSP/cola)"
+license = "GPL-3.0-only"
+
+[lib]
+name = "soundwave_core"
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+pyo3 = { version = "0.24", features = ["extension-module", "abi3-py311"] }
+rayon = "1.10"
+walkdir = "2.5"
+lofty = "0.22"
+symphonia = { version = "0.5", default-features = false, features = [
+    "mp3",
+    "flac",
+    "ogg",
+    "vorbis",
+    "isomp4",
+    "aac",
+    "pcm",
+    "wav",
+    "aiff",
+    "alac",
+] }
+image = { version = "0.25", default-features = false, features = [
+    "png",
+    "jpeg",
+    "webp",
+    "gif",
+    "bmp",
+] }
+rusqlite = { version = "0.33", features = ["bundled"] }
+notify = "7.0"
+ureq = { version = "2.12", features = ["json"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+md-5 = "0.10"
+base64 = "0.22"
+urlencoding = "2.1"
+rand = "0.8"
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

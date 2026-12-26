@@ -5,13 +5,21 @@ import struct
 import sys
 import os
 
+from soundwave.core.rust_bridge import is_rust_enabled, rust_generate_waveform_data
+
+
 def generate_waveform_data(filepath: str, num_points: int = 150) -> list[float]:
     """
-    Decodes an audio file to raw mono S16LE samples using GStreamer appsink,
-    and downsamples it to a list of floats (0.0 to 1.0) of size num_points.
+    Decodes an audio file to normalized peak envelope floats (0.0 to 1.0) of size num_points.
+    Uses the native Rust decoder (Symphonia) when available, with GStreamer appsink fallback.
     """
     if not os.path.exists(filepath):
         return []
+
+    if is_rust_enabled():
+        rust_wf = rust_generate_waveform_data(filepath, num_points)
+        if rust_wf:
+            return rust_wf
 
     try:
         if not Gst.is_initialized():

@@ -22,9 +22,9 @@ class LibraryAlbumDetailsMixin:
         main_box.set_margin_top(24)
         main_box.set_margin_bottom(24)
 
-        # Header Box
+        # Hero Header Card
         header_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=24)
-        header_box.add_css_class("album-details-header")
+        header_box.set_css_classes(["album-details-hero", "album-details-header"])
 
         # Cover image (large)
         self._album_details_avatar = Adw.Avatar(size=160, text="", show_initials=True)

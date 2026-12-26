@@ -30,10 +30,10 @@ class WaveformDrawingArea(Gtk.DrawingArea):
         self._hover_progress: Optional[float] = None
         self._sensitive: bool = False
         
-        # Default styling colors
-        self._accent_color: tuple[float, float, float] = (0.48, 0.28, 0.98)
-        self._dim_color: tuple[float, float, float, float] = (0.7, 0.7, 0.7, 0.3)
-        self._hover_color: tuple[float, float, float, float] = (0.48, 0.28, 0.98, 0.55)
+        # Default styling colors (Green Deck primary #1DB954)
+        self._accent_color: tuple[float, float, float] = (0.114, 0.725, 0.329)
+        self._dim_color: tuple[float, float, float, float] = (0.72, 0.74, 0.78, 0.24)
+        self._hover_color: tuple[float, float, float, float] = (0.114, 0.725, 0.329, 0.52)
         
         self.set_draw_func(self._draw_callback, None)
         self._setup_events()
@@ -86,8 +86,8 @@ class WaveformDrawingArea(Gtk.DrawingArea):
         self.queue_draw()
 
     def reset_colors(self):
-        self._accent_color = (0.48, 0.28, 0.98)
-        self._hover_color = (0.48, 0.28, 0.98, 0.55)
+        self._accent_color = (0.114, 0.725, 0.329)
+        self._hover_color = (0.114, 0.725, 0.329, 0.52)
         self.queue_draw()
 
     def _on_motion(self, controller, x, y):
@@ -153,8 +153,8 @@ class WaveformDrawingArea(Gtk.DrawingArea):
         h = max(1.0, float(height))
 
         if not self._sensitive:
-            cr.set_source_rgba(0.5, 0.5, 0.5, 0.2)
-            cr.rectangle(0.0, max(0.0, h / 2.0 - 2.0), w, 4.0)
+            cr.set_source_rgba(0.6, 0.6, 0.65, 0.18)
+            draw_rounded_rect(cr, 0.0, max(0.0, h / 2.0 - 1.5), w, 3.0, 1.5)
             cr.fill()
             return
 
@@ -165,9 +165,9 @@ class WaveformDrawingArea(Gtk.DrawingArea):
                 for i in range(150)
             ]
 
-        spacing = 1.0
-        # Calculate how many bars can fit in the available width
-        max_possible_bars = int((width + spacing) / (1.0 + spacing))
+        spacing = 1.6
+        # Keep capsule bars cleanly spaced (~2.4px min bar width)
+        max_possible_bars = int((width + spacing) / (2.4 + spacing))
         if max_possible_bars < 1:
             max_possible_bars = 1
 
@@ -178,16 +178,16 @@ class WaveformDrawingArea(Gtk.DrawingArea):
             waveform = [waveform[int(i * step)] for i in range(num_bars)]
 
         bar_width = (width - (num_bars - 1) * spacing) / num_bars
-        if bar_width < 1.0:
-            bar_width = 1.0
+        if bar_width < 1.2:
+            bar_width = 1.2
             
-        max_h = height * 0.85
+        max_h = height * 0.84
         
         for i in range(num_bars):
             val = waveform[i]
             if not isinstance(val, (int, float)) or not math.isfinite(val) or val < 0.0:
                 val = 0.0
-            bar_h = max(3.0, val * max_h)
+            bar_h = max(3.5, val * max_h)
 
             x = i * (bar_width + spacing)
             y = max(0.0, (height - bar_h) / 2.0)
@@ -207,10 +207,18 @@ class WaveformDrawingArea(Gtk.DrawingArea):
                 r, g, b, a = self._dim_color
                 cr.set_source_rgba(r, g, b, a)
                 
-            if bar_width < 4.0 or bar_h < 4.0:
+            if bar_width < 2.0 or bar_h < 3.0:
                 cr.rectangle(x, y, bar_width, bar_h)
             else:
                 draw_rounded_rect(cr, x, y, bar_width, bar_h, bar_width / 2.0)
+            cr.fill()
+
+        # Playhead indicator capsule
+        if 0.0 < self._progress < 1.0:
+            px = max(1.5, min(w - 1.5, self._progress * w))
+            r, g, b = self._accent_color
+            cr.set_source_rgba(min(1.0, r + 0.25), min(1.0, g + 0.25), min(1.0, b + 0.25), 0.95)
+            draw_rounded_rect(cr, px - 1.3, 1.0, 2.6, max(4.0, h - 2.0), 1.3)
             cr.fill()
 
 

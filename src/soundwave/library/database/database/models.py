@@ -51,6 +51,10 @@ class Song:
     def display_album(self) -> str:
         return self.album or UNKNOWN_ALBUM
 
+    @property
+    def is_favorite(self) -> bool:
+        return (self.rating or 0) >= 4
+
     def asdict(self) -> dict:
         return {k: v for k, v in asdict(self).items() if k != "id"}
 

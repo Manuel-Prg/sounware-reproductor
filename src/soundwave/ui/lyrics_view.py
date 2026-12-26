@@ -18,6 +18,7 @@ SeekCallback = Callable[[int], None]
 class LyricsView(Gtk.Box):
     def __init__(self):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self.add_css_class("lyrics-side-panel")
         self._lyrics: list[LyricsLine] = []
         self._labels: list[Gtk.Label] = []
         self._song: Optional[Song] = None
@@ -25,26 +26,32 @@ class LyricsView(Gtk.Box):
         self._loading = False
         self._first_update = True
         self._seek_cb: Optional[SeekCallback] = None
+        self._close_cb: Optional[Callable[[], None]] = None
         self._scroll_anim_id = 0
         self._setup_ui()
 
     def set_seek_callback(self, cb: SeekCallback):
         self._seek_cb = cb
 
+    def set_close_callback(self, cb: Callable[[], None]):
+        self._close_cb = cb
+
     def _setup_ui(self):
         # Header / Status bar
-        self._header_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        self._header_box.set_margin_start(16)
-        self._header_box.set_margin_end(16)
-        self._header_box.set_margin_top(8)
-        self._header_box.set_margin_bottom(4)
+        self._header_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        self._header_box.add_css_class("lyrics-panel-header")
 
-        self._status_label = Gtk.Label(label="")
+        self._status_label = Gtk.Label(label="Letras")
         self._status_label.set_hexpand(True)
         self._status_label.set_xalign(0)
-        self._status_label.set_css_classes(["caption"])
-        self._status_label.set_opacity(0.7)
+        self._status_label.set_css_classes(["heading"])
         self._header_box.append(self._status_label)
+
+        self._mode_badge = Gtk.Label(label="")
+        self._mode_badge.add_css_class("lyrics-badge")
+        self._mode_badge.set_valign(Gtk.Align.CENTER)
+        self._mode_badge.set_visible(False)
+        self._header_box.append(self._mode_badge)
 
         self._reload_btn = Gtk.Button.new_from_icon_name("view-refresh-symbolic")
         self._reload_btn.set_css_classes(["flat", "circular"])
@@ -52,6 +59,12 @@ class LyricsView(Gtk.Box):
         self._reload_btn.set_visible(False)
         self._reload_btn.connect("clicked", lambda b: self._on_reload_clicked())
         self._header_box.append(self._reload_btn)
+
+        self._close_btn = Gtk.Button.new_from_icon_name("window-close-symbolic")
+        self._close_btn.set_css_classes(["flat", "circular"])
+        self._close_btn.set_tooltip_text("Cerrar panel de letras")
+        self._close_btn.connect("clicked", lambda b: self._close_cb() if self._close_cb else self.set_visible(False))
+        self._header_box.append(self._close_btn)
 
         self.append(self._header_box)
 
@@ -64,13 +77,14 @@ class LyricsView(Gtk.Box):
         self._flow.set_max_children_per_line(1)
         self._flow.set_min_children_per_line(1)
         self._flow.set_selection_mode(Gtk.SelectionMode.NONE)
-        self._flow.set_halign(Gtk.Align.CENTER)
+        self._flow.set_hexpand(True)
+        self._flow.set_halign(Gtk.Align.FILL)
         self._flow.set_valign(Gtk.Align.START)
-        self._flow.set_row_spacing(10)
-        self._flow.set_margin_top(20)
-        self._flow.set_margin_bottom(20)
-        self._flow.set_margin_start(24)
-        self._flow.set_margin_end(24)
+        self._flow.set_row_spacing(12)
+        self._flow.set_margin_top(16)
+        self._flow.set_margin_bottom(28)
+        self._flow.set_margin_start(16)
+        self._flow.set_margin_end(16)
         self._scrolled.set_child(self._flow)
         self.append(self._scrolled)
 
@@ -87,7 +101,8 @@ class LyricsView(Gtk.Box):
             self._clear_lyrics()
             self._placeholder.set_label("Selecciona una canción\npara ver su letra")
             self._placeholder.set_visible(True)
-            self._status_label.set_text("")
+            self._status_label.set_text("Letras")
+            self._mode_badge.set_visible(False)
             self._reload_btn.set_visible(False)
             return
 
@@ -98,7 +113,9 @@ class LyricsView(Gtk.Box):
         self._clear_lyrics()
         self._placeholder.set_label("Cargando letras...")
         self._placeholder.set_visible(True)
-        self._status_label.set_text("Buscando letras...")
+        self._status_label.set_text("Letras")
+        self._mode_badge.set_text("Buscando...")
+        self._mode_badge.set_visible(True)
         self._reload_btn.set_visible(False)
         self._loading = True
 
@@ -135,16 +152,16 @@ class LyricsView(Gtk.Box):
         self._reload_btn.set_visible(True)
 
         if not self._lyrics:
-            self._status_label.set_text("Sin letras")
+            self._status_label.set_text("Letras")
+            self._mode_badge.set_visible(False)
             self._placeholder.set_label("No se encontraron letras\npara esta canción")
             self._placeholder.set_visible(True)
             return
 
         is_synced = any(l.timestamp_ms > 0 for l in self._lyrics)
-        if is_synced:
-            self._status_label.set_text("🎵 Letras sincronizadas")
-        else:
-            self._status_label.set_text("📄 Letras estáticas")
+        self._status_label.set_text("Letras")
+        self._mode_badge.set_text("Sincronizadas" if is_synced else "Estáticas")
+        self._mode_badge.set_visible(True)
 
         self._placeholder.set_visible(False)
 
@@ -153,12 +170,12 @@ class LyricsView(Gtk.Box):
             label.set_text(line.text)
             label.set_wrap(True)
             label.set_wrap_mode(Pango.WrapMode.WORD_CHAR)
-            label.set_max_width_chars(44)
-            label.set_xalign(0.5)
+            label.set_max_width_chars(32)
+            label.set_xalign(0.0)
             label.set_yalign(0.5)
-            label.set_halign(Gtk.Align.CENTER)
+            label.set_halign(Gtk.Align.FILL)
             label.set_valign(Gtk.Align.CENTER)
-            label.set_justify(Gtk.Justification.CENTER)
+            label.set_justify(Gtk.Justification.LEFT)
             label.set_hexpand(True)
             label.set_css_classes(["lyrics-line", "lyrics-line-inactive"])
 

@@ -1,31 +1,36 @@
-"""Plantilla CSS principal de la aplicación Soundwave."""
+"""Plantilla CSS principal de la aplicación Soundwave (Glassmorphism + Dynamic Accent)."""
 
 APP_CSS_TEMPLATE = """
         @define-color accent_bg_color ACCENT_HEX_PLACEHOLDER;
         @define-color accent_color ACCENT_HEX_PLACEHOLDER;
-        @define-color accent_fg_color #ffffff;
+        @define-color accent_fg_color ACCENT_ON_PLACEHOLDER;
+        @define-color accent_on_color ACCENT_ON_PLACEHOLDER;
         @define-color accent_hover_color ACCENT_HOVER_PLACEHOLDER;
         @define-color accent_shadow_30 ACCENT_SHADOW_30_PLACEHOLDER;
         @define-color accent_shadow_40 ACCENT_SHADOW_40_PLACEHOLDER;
         @define-color accent_shadow_45 ACCENT_SHADOW_45_PLACEHOLDER;
 
-        /* Window-wide blurred glassmorphism background */
+        /* ── Window-wide blurred glassmorphism backdrop ─────────────────── */
         .app-bg-image {
-            filter: blur(28px);
+            filter: blur(42px);
         }
         .app-bg-dimmer {
-            background-color: alpha(@window_bg_color, 0.72);
-            transition: background-color 0.3s ease;
+            background-color: alpha(@window_bg_color, 0.76);
+            background-image: linear-gradient(
+                160deg,
+                alpha(@accent_bg_color, 0.08) 0%,
+                alpha(@window_bg_color, 0.15) 45%,
+                alpha(@window_bg_color, 0.45) 100%
+            );
+            transition: background-color 0.35s ease;
         }
 
-        /* Root window background matches theme to prevent white flashing during image texture swaps */
         window,
         window.background,
         window-content {
             background-color: @window_bg_color;
         }
 
-        /* Transparent layout containers so blur shows smoothly across the entire UI */
         scrolledwindow,
         viewport,
         stack,
@@ -38,47 +43,133 @@ APP_CSS_TEMPLATE = """
             background: transparent;
         }
 
+        /* ── HeaderBar & Pill SearchEntry ───────────────────────────────── */
+        .green-deck-header {
+            background: transparent;
+            background-color: alpha(@window_bg_color, 0.22);
+            border-bottom: 1px solid alpha(currentColor, 0.07);
+            box-shadow: none;
+            min-height: 48px;
+        }
+        .green-deck-header .title {
+            font-weight: 800;
+            letter-spacing: -0.2px;
+        }
+        .green-deck-header button.flat,
+        .green-deck-header menubutton > button {
+            border-radius: 9999px;
+            transition: background-color 0.18s ease, transform 0.18s ease;
+        }
+        .green-deck-header button.flat:hover,
+        .green-deck-header menubutton > button:hover {
+            background-color: alpha(currentColor, 0.09);
+        }
+
+        searchentry,
+        .pill-search-entry {
+            border-radius: 9999px;
+            background-color: alpha(currentColor, 0.065);
+            border: 1px solid alpha(currentColor, 0.10);
+            padding: 4px 12px;
+            min-height: 30px;
+            box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.12);
+            transition: background-color 0.2s ease, border-color 0.2s ease, box-shadow 0.2s ease;
+        }
+        searchentry:hover,
+        .pill-search-entry:hover {
+            background-color: alpha(currentColor, 0.09);
+            border-color: alpha(currentColor, 0.16);
+        }
+        searchentry:focus-within,
+        .pill-search-entry:focus-within {
+            background-color: alpha(@window_bg_color, 0.65);
+            border-color: alpha(@accent_bg_color, 0.65);
+            box-shadow: 0 0 0 3px alpha(@accent_bg_color, 0.18);
+        }
+
+        /* ── Left Navigation Sidebar ────────────────────────────────────── */
         .navigation-sidebar {
             border-right: 1px solid alpha(currentColor, 0.08);
         }
         .sidebar-bg-dimmer {
-            background-color: alpha(@window_bg_color, 0.25);
+            background-color: alpha(@window_bg_color, 0.42);
         }
         .navigation-sidebar headerbar {
             background: none;
             background-color: transparent;
-            border-bottom: none;
+            border-bottom: 1px solid alpha(currentColor, 0.06);
             box-shadow: none;
+            min-height: 48px;
+        }
+        .sidebar-brand-title {
+            font-size: 16px;
+            font-weight: 800;
+            letter-spacing: -0.3px;
+        }
+        .sidebar-section-label {
+            font-size: 10px;
+            font-weight: 800;
+            letter-spacing: 1.3px;
+            color: alpha(currentColor, 0.44);
+            margin-top: 14px;
+            margin-bottom: 4px;
+            margin-left: 18px;
+            margin-right: 12px;
+        }
+        .sidebar-section-first {
+            margin-top: 10px;
+        }
+        .sidebar-list {
+            padding: 4px 0 12px 0;
         }
         .sidebar-row {
-            border-radius: 6px;
-            margin: 2px 8px;
-            padding: 8px 12px;
-            transition: all 0.2s ease;
+            border-radius: 10px;
+            margin: 2px 10px;
+            padding: 5px 10px;
+            min-height: 38px;
+            transition: background-color 0.18s ease, color 0.18s ease;
         }
         .sidebar-row:hover {
-            background-color: alpha(currentColor, 0.05);
+            background-color: alpha(currentColor, 0.065);
         }
         .sidebar-row:selected {
-            background-color: alpha(@accent_bg_color, 0.12);
+            background-color: alpha(@accent_bg_color, 0.16);
+            box-shadow: inset 3px 0 0 @accent_bg_color;
             color: @accent_bg_color;
-            font-weight: bold;
+            font-weight: 700;
         }
         .sidebar-row:selected label,
         .sidebar-row:selected image {
             color: @accent_bg_color;
         }
-        .sidebar-row:selected .dim-label {
-            color: alpha(@accent_bg_color, 0.7);
+        .sidebar-badge {
+            font-size: 11px;
+            font-weight: 700;
+            font-feature-settings: "tnum";
+            padding: 2px 8px;
+            border-radius: 9999px;
+            background-color: alpha(currentColor, 0.08);
+            color: alpha(currentColor, 0.70);
         }
+        .sidebar-row:selected .sidebar-badge {
+            background-color: alpha(@accent_bg_color, 0.22);
+            color: @accent_bg_color;
+        }
+
+        /* ── Bottom Frosted PlayerBar Dock ──────────────────────────────── */
         .player-bar {
             background-color: transparent;
             background: transparent;
-            border-top: 1px solid alpha(currentColor, 0.08);
-            padding: 6px 16px;
+            border-top: 1px solid alpha(currentColor, 0.10);
+            padding: 10px 20px;
         }
         .player-bar-bg-dimmer {
-            background-color: alpha(@window_bg_color, 0.35);
+            background-color: alpha(@window_bg_color, 0.62);
+            background-image: linear-gradient(
+                to bottom,
+                alpha(currentColor, 0.03) 0%,
+                transparent 100%
+            );
         }
         .player-bar box,
         .player-bar centerbox,
@@ -87,24 +178,80 @@ APP_CSS_TEMPLATE = """
             background-color: transparent;
             background: transparent;
         }
-        .player-bar button {
-            background-color: transparent;
-            background: transparent;
-            border: none;
-            box-shadow: none;
+        .player-bar-art {
+            border-radius: 10px;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
+            background-color: alpha(currentColor, 0.08);
+            transition: transform 0.2s ease, box-shadow 0.2s ease;
         }
+        .player-bar-art:hover {
+            transform: scale(1.04);
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.48);
+        }
+        .player-bar-art-fallback {
+            border-radius: 10px;
+            background-color: alpha(@accent_bg_color, 0.14);
+            color: @accent_bg_color;
+        }
+        .player-bar-title {
+            font-size: 14px;
+            font-weight: 700;
+        }
+        .player-bar-artist {
+            font-size: 12px;
+            color: alpha(currentColor, 0.65);
+        }
+        .player-time-label {
+            font-size: 11px;
+            font-weight: 600;
+            font-feature-settings: "tnum";
+            color: alpha(currentColor, 0.60);
+            min-width: 34px;
+        }
+
         .player-bar button.flat {
             background-color: transparent;
             background: transparent;
             border: none;
             box-shadow: none;
-            color: alpha(currentColor, 0.85);
-            transition: all 0.2s ease;
+            color: alpha(currentColor, 0.82);
+            border-radius: 9999px;
+            min-width: 34px;
+            min-height: 34px;
+            transition: background-color 0.18s ease, color 0.18s ease, transform 0.18s ease;
         }
         .player-bar button.flat:hover {
-            background-color: alpha(currentColor, 0.08);
+            background-color: alpha(currentColor, 0.09);
             color: currentColor;
+            transform: scale(1.06);
         }
+
+        /* High-specificity primary Play/Pause circular CTA */
+        .player-bar button.play-button-main,
+        button.play-button-main {
+            background-color: @accent_bg_color;
+            background: @accent_bg_color;
+            color: @accent_on_color;
+            border-radius: 9999px;
+            border: none;
+            min-width: 42px;
+            min-height: 42px;
+            padding: 0;
+            box-shadow: 0 4px 16px @accent_shadow_40;
+            transition: background-color 0.18s ease, transform 0.18s ease, box-shadow 0.18s ease;
+        }
+        .player-bar button.play-button-main image,
+        button.play-button-main image {
+            color: @accent_on_color;
+        }
+        .player-bar button.play-button-main:hover,
+        button.play-button-main:hover {
+            transform: scale(1.08);
+            background-color: @accent_hover_color;
+            background: @accent_hover_color;
+            box-shadow: 0 6px 22px @accent_shadow_45;
+        }
+
         .player-bar togglebutton {
             background-color: transparent;
             background: transparent;
@@ -123,7 +270,8 @@ APP_CSS_TEMPLATE = """
             border: none;
             box-shadow: none;
         }
-        /* Popover & Dropdown menu blurred glassmorphism styling */
+
+        /* ── Popovers & Dropdown Menus ──────────────────────────────────── */
         popover {
             padding: 0;
             background: transparent;
@@ -131,10 +279,10 @@ APP_CSS_TEMPLATE = """
         popover > contents,
         popover.menu > contents,
         dropdown > popover > contents {
-            background-color: alpha(@window_bg_color, 0.85);
-            border: 1px solid alpha(@accent_bg_color, 0.28);
+            background-color: alpha(@window_bg_color, 0.90);
+            border: 1px solid alpha(@accent_bg_color, 0.26);
             border-radius: 14px;
-            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.45), 0 0 0 1px alpha(@accent_bg_color, 0.15);
+            box-shadow: 0 14px 36px rgba(0, 0, 0, 0.48), 0 0 0 1px alpha(currentColor, 0.06);
             padding: 6px;
         }
         .popover-blur-container {
@@ -146,41 +294,52 @@ APP_CSS_TEMPLATE = """
             transition: all 0.15s ease;
         }
         popover button.flat:hover {
-            background-color: alpha(@accent_bg_color, 0.15);
+            background-color: alpha(@accent_bg_color, 0.16);
             color: @accent_bg_color;
         }
+
+        /* ── Album, Artist & Genre Grids ────────────────────────────────── */
         .album-grid, .artist-grid {
-            margin: 16px;
+            margin: 18px;
         }
         .album-grid flowboxchild, .artist-grid flowboxchild {
-            min-width: 140px;
-            padding: 8px;
-            border-radius: 12px;
-            transition: background-color 0.2s ease;
+            min-width: 156px;
+            padding: 6px;
+            border-radius: 16px;
+            border: 1px solid transparent;
+            transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
         }
         .album-grid flowboxchild:hover, .artist-grid flowboxchild:hover {
-            background-color: alpha(@accent_bg_color, 0.04);
+            background-color: alpha(currentColor, 0.055);
+            border-color: alpha(currentColor, 0.08);
         }
         .album-card, .artist-card {
-            min-width: 140px;
-            padding: 8px;
+            min-width: 144px;
+            padding: 10px 8px;
             background-color: transparent;
         }
         .album-card avatar, .artist-card avatar {
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            transition: transform 0.22s ease, box-shadow 0.22s ease;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34);
             border-radius: 9999px;
         }
         .album-card:hover avatar, .artist-card:hover avatar {
             transform: scale(1.04);
-            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
+            box-shadow: 0 10px 26px rgba(0, 0, 0, 0.48);
+        }
+        .album-cover-clip {
+            border-radius: 12px;
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.34);
+            transition: transform 0.22s ease, box-shadow 0.22s ease;
+        }
+        .album-card:hover .album-cover-clip {
+            transform: scale(1.04);
+            box-shadow: 0 12px 26px rgba(0, 0, 0, 0.48);
         }
         .album-cover-container, .album-fallback-square {
-            min-width: 120px;
-            min-height: 120px;
-            transition: transform 0.2s ease, box-shadow 0.2s ease;
-            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
-            border-radius: 8px;
+            min-width: 132px;
+            min-height: 132px;
+            border-radius: 12px;
         }
         .album-fallback-square {
             color: #ffffff;
@@ -188,61 +347,62 @@ APP_CSS_TEMPLATE = """
             font-size: 28px;
         }
         .album-list-thumb {
-            border-radius: 4px;
+            border-radius: 6px;
         }
         .album-list-thumb-fallback {
             color: #ffffff;
-            border-radius: 4px;
+            border-radius: 6px;
             font-weight: bold;
             font-size: 14px;
         }
-        .album-card:hover .album-cover-container, .album-card:hover .album-fallback-square {
-            transform: scale(1.04);
-            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.45);
-        }
         .album-card-title, .artist-card-name {
-            font-weight: bold;
-            font-size: 13px;
-            margin-top: 4px;
+            font-weight: 700;
+            font-size: 13.5px;
+            margin-top: 6px;
         }
         .album-card-subtitle, .artist-card-subtitle {
-            font-size: 11px;
-            color: alpha(currentColor, 0.6);
+            font-size: 11.5px;
+            color: alpha(currentColor, 0.60);
         }
         .album-play-btn {
             background-color: @accent_bg_color;
-            color: #000000;
-            border-radius: 99px;
+            color: @accent_on_color;
+            border-radius: 9999px;
             border: none;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.40);
             opacity: 0.0;
             transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
+        }
+        .album-play-btn image {
+            color: @accent_on_color;
         }
         .album-card:hover .album-play-btn {
             opacity: 1.0;
         }
         .album-play-btn:hover {
             background-color: @accent_hover_color;
-            transform: scale(1.1);
+            transform: scale(1.10);
         }
+
         .genres-grid {
-            margin: 16px;
+            margin: 18px;
         }
         .genres-grid flowboxchild {
             padding: 0px;
             background: none;
-            border-radius: 12px;
+            border-radius: 14px;
         }
         .genre-card {
-            border-radius: 12px;
-            box-shadow: 0 4px 10px rgba(0, 0, 0, 0.15);
+            border-radius: 14px;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.22);
             transition: all 0.25s cubic-bezier(0.25, 0.8, 0.25, 1);
         }
         .genre-card:hover {
             transform: translateY(-4px) scale(1.02);
-            box-shadow: 0 8px 20px rgba(0, 0, 0, 0.25);
+            box-shadow: 0 12px 26px rgba(0, 0, 0, 0.34);
         }
         .genre-card-bg-icon {
-            opacity: 0.15;
+            opacity: 0.16;
             color: #ffffff;
             margin-right: -10px;
             margin-bottom: -10px;
@@ -250,57 +410,38 @@ APP_CSS_TEMPLATE = """
         }
         .genre-card:hover .genre-card-bg-icon {
             transform: scale(1.15) rotate(-10deg);
-            opacity: 0.25;
+            opacity: 0.26;
         }
         .genre-card-name {
             font-weight: 800;
             font-size: 16px;
             color: #ffffff;
-            text-shadow: 0 1px 3px rgba(0,0,0,0.3);
+            text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
         }
         .genre-card-count {
             font-size: 12px;
-            color: rgba(255, 255, 255, 0.8);
-            font-weight: 500;
-            text-shadow: 0 1px 2px rgba(0,0,0,0.3);
+            color: rgba(255, 255, 255, 0.84);
+            font-weight: 600;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.30);
         }
-        .genre-card-grad-0 {
-            background: linear-gradient(135deg, #FF512F, #DD2476);
-        }
-        .genre-card-grad-1 {
-            background: linear-gradient(135deg, #185a9d, #3cba92);
-        }
-        .genre-card-grad-2 {
-            background: linear-gradient(135deg, #ee0979, #ff6a00);
-        }
-        .genre-card-grad-3 {
-            background: linear-gradient(135deg, #11998e, #38ef7d);
-        }
-        .genre-card-grad-4 {
-            background: linear-gradient(135deg, #8A2387, #E94057, #F27121);
-        }
-        .genre-card-grad-5 {
-            background: linear-gradient(135deg, #DA22FF, #9733EE);
-        }
-        .genre-card-grad-6 {
-            background: linear-gradient(135deg, #00c6ff, #0072ff);
-        }
-        .genre-card-grad-7 {
-            background: linear-gradient(135deg, #f857a6, #ff5858);
-        }
-        .genre-card-grad-8 {
-            background: linear-gradient(135deg, #43e97b, #38f9d7);
-        }
-        .genre-card-grad-9 {
-            background: linear-gradient(135deg, #fa709a, #fee140);
-        }
+        .genre-card-grad-0 { background: linear-gradient(135deg, #FF512F, #DD2476); }
+        .genre-card-grad-1 { background: linear-gradient(135deg, #185a9d, #3cba92); }
+        .genre-card-grad-2 { background: linear-gradient(135deg, #ee0979, #ff6a00); }
+        .genre-card-grad-3 { background: linear-gradient(135deg, #11998e, #38ef7d); }
+        .genre-card-grad-4 { background: linear-gradient(135deg, #8A2387, #E94057, #F27121); }
+        .genre-card-grad-5 { background: linear-gradient(135deg, #DA22FF, #9733EE); }
+        .genre-card-grad-6 { background: linear-gradient(135deg, #00c6ff, #0072ff); }
+        .genre-card-grad-7 { background: linear-gradient(135deg, #f857a6, #ff5858); }
+        .genre-card-grad-8 { background: linear-gradient(135deg, #43e97b, #38f9d7); }
+        .genre-card-grad-9 { background: linear-gradient(135deg, #fa709a, #fee140); }
 
+        /* ── Song Lists & Rows ──────────────────────────────────────────── */
         .songs-list {
-            background-color: alpha(@window_bg_color, 0.45);
-            border-radius: 14px;
+            background-color: alpha(@window_bg_color, 0.42);
+            border-radius: 16px;
             border: 1px solid alpha(currentColor, 0.08);
-            box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-            padding: 6px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.14);
+            padding: 8px;
         }
 
         listitem,
@@ -317,12 +458,15 @@ APP_CSS_TEMPLATE = """
         }
 
         .song-row {
-            padding: 8px 12px;
-            border-radius: 8px;
-            margin: 2px 0;
+            padding: 9px 14px;
+            border-radius: 10px;
+            margin: 2px 4px;
             background-color: transparent;
             background: transparent;
-            transition: all 0.15s ease;
+            transition: background-color 0.16s ease;
+        }
+        .song-row .dim-label {
+            font-feature-settings: "tnum";
         }
 
         listitem:hover,
@@ -332,10 +476,9 @@ APP_CSS_TEMPLATE = """
         row:hover,
         actionrow:hover,
         .song-row:hover {
-            background-color: alpha(currentColor, 0.08);
+            background-color: alpha(currentColor, 0.07);
         }
 
-        /* Guarantee text contrast and prevent subtitles/dim-labels from disappearing on hover */
         listitem:hover label,
         listview > row:hover label,
         listbox > row:hover label,
@@ -357,7 +500,7 @@ APP_CSS_TEMPLATE = """
         actionrow .dim-label,
         .song-row .subtitle,
         .song-row .dim-label {
-            color: alpha(@window_fg_color, 0.65);
+            color: alpha(@window_fg_color, 0.62);
         }
 
         listitem:hover .subtitle,
@@ -372,10 +515,9 @@ APP_CSS_TEMPLATE = """
         actionrow:hover .dim-label,
         .song-row:hover .subtitle,
         .song-row:hover .dim-label {
-            color: alpha(@window_fg_color, 0.75);
+            color: alpha(@window_fg_color, 0.78);
         }
 
-        /* Selection styling */
         listitem:selected,
         listview > row:selected,
         listbox > row:selected,
@@ -383,7 +525,7 @@ APP_CSS_TEMPLATE = """
         row:selected,
         actionrow:selected,
         .song-row:selected {
-            background-color: alpha(@accent_bg_color, 0.25);
+            background-color: alpha(@accent_bg_color, 0.20);
             color: @accent_bg_color;
         }
 
@@ -394,7 +536,7 @@ APP_CSS_TEMPLATE = """
         actionrow:selected label,
         .song-row:selected label {
             color: @accent_bg_color;
-            font-weight: bold;
+            font-weight: 700;
         }
 
         listitem:selected .subtitle,
@@ -411,41 +553,31 @@ APP_CSS_TEMPLATE = """
         .song-row:selected .dim-label {
             color: alpha(@accent_bg_color, 0.85);
         }
+
+        .now-playing-row {
+            box-shadow: inset 3px 0 0 @accent_bg_color;
+            background-color: alpha(@accent_bg_color, 0.10);
+        }
+
+        /* ── Sliders, Equalizer & Switches ──────────────────────────────── */
         .equalizer-slider {
             min-height: 120px;
         }
         .volume-button {
-            min-width: 32px;
-        }
-        .play-button-main {
-            background-color: @accent_bg_color;
-            color: #000000;
-            border-radius: 9999px;
-            box-shadow: none;
-            transition: all 0.2s ease;
-            padding: 0;
-        }
-        .play-button-main:hover {
-            transform: scale(1.08);
-            background-color: @accent_hover_color;
-            box-shadow: 0 4px 12px @accent_shadow_45;
+            min-width: 34px;
         }
         .green-deck-btn {
             background-color: @accent_bg_color;
-            color: #000000;
+            color: @accent_on_color;
             border-radius: 9999px;
-            box-shadow: none;
+            box-shadow: 0 4px 14px @accent_shadow_30;
             transition: all 0.2s ease;
         }
         .green-deck-btn:hover {
-            transform: scale(1.08);
+            transform: scale(1.06);
             background-color: @accent_hover_color;
         }
-        .now-playing-row {
-            border-left: 3px solid @accent_bg_color;
-            background-color: alpha(@accent_bg_color, 0.06);
-        }
-        /* General Gtk.Scale overrides */
+
         scale trough {
             border: none;
             box-shadow: none;
@@ -463,12 +595,10 @@ APP_CSS_TEMPLATE = """
             box-shadow: 0 2px 6px @accent_shadow_40;
             outline: none;
         }
-
-        /* Specific orientation styling */
         scale.horizontal trough {
             min-height: 4px;
             border-radius: 2px;
-            background-color: alpha(currentColor, 0.12);
+            background-color: alpha(currentColor, 0.14);
         }
         scale.horizontal highlight {
             min-height: 4px;
@@ -482,7 +612,7 @@ APP_CSS_TEMPLATE = """
         scale.vertical trough {
             min-width: 4px;
             border-radius: 2px;
-            background-color: alpha(currentColor, 0.12);
+            background-color: alpha(currentColor, 0.14);
         }
         scale.vertical highlight {
             min-width: 4px;
@@ -494,11 +624,10 @@ APP_CSS_TEMPLATE = """
             border-radius: 50%;
         }
 
-        /* Equalizer sliders specific overrides */
         .equalizer-slider trough {
             min-width: 4px;
             border-radius: 2px;
-            background-color: alpha(currentColor, 0.12);
+            background-color: alpha(currentColor, 0.14);
             border: none;
             box-shadow: none;
             outline: none;
@@ -522,36 +651,34 @@ APP_CSS_TEMPLATE = """
         }
 
         .eq-curve-card {
-            background-color: alpha(currentColor, 0.04);
-            border-radius: 12px;
-            border: 1px solid alpha(currentColor, 0.08);
-            padding: 8px;
+            background-color: alpha(currentColor, 0.045);
+            border-radius: 14px;
+            border: 1px solid alpha(currentColor, 0.09);
+            padding: 10px;
         }
-
         .eq-chip-btn {
             border-radius: 9999px;
-            padding: 4px 12px;
+            padding: 5px 14px;
             font-size: 0.85rem;
-            font-weight: 500;
+            font-weight: 600;
             background-color: alpha(currentColor, 0.06);
-            border: 1px solid alpha(currentColor, 0.1);
+            border: 1px solid alpha(currentColor, 0.10);
             color: @window_fg_color;
             transition: all 0.2s ease;
         }
         .eq-chip-btn:hover {
             background-color: alpha(@accent_bg_color, 0.18);
-            border-color: alpha(@accent_bg_color, 0.4);
+            border-color: alpha(@accent_bg_color, 0.42);
             transform: translateY(-1px);
         }
         .eq-chip-btn.active {
             background-color: @accent_bg_color;
-            color: #000000;
-            font-weight: 600;
+            color: @accent_on_color;
+            font-weight: 700;
             border-color: @accent_bg_color;
-            box-shadow: 0 2px 8px @accent_shadow_40;
+            box-shadow: 0 3px 10px @accent_shadow_40;
         }
 
-        /* General Gtk.Switch overrides */
         switch {
             border: none;
             outline: none;
@@ -566,103 +693,156 @@ APP_CSS_TEMPLATE = """
             background-color: @accent_bg_color;
         }
 
-        /* Favorite button heart states */
+        /* ── Favorite Heart & Active Toggle Buttons ─────────────────────── */
         .song-fav-inactive {
-            color: alpha(currentColor, 0.4);
-            transition: all 0.2s ease;
+            color: alpha(currentColor, 0.42);
+            transition: color 0.18s ease, transform 0.18s ease;
         }
         .song-fav-inactive:hover {
-            color: #e01b24;
-            transform: scale(1.15);
+            color: #ff3b5c;
+            transform: scale(1.14);
         }
         .song-fav-active {
-            color: #e01b24;
-            transition: all 0.2s ease;
+            color: #ff3b5c;
+            transition: color 0.18s ease, transform 0.18s ease;
         }
         .song-fav-active:hover {
-            color: #ec2f38;
-            transform: scale(1.15);
+            color: #ff5c77;
+            transform: scale(1.14);
         }
 
-        /* Player control active state (Repeat, Shuffle, etc.) */
         button.player-btn-active,
-        button.flat.player-btn-active {
-            background-color: @accent_bg_color;
-            background: @accent_bg_color;
-            color: #000000;
+        button.flat.player-btn-active,
+        .player-bar button.player-btn-active,
+        .player-bar button.flat.player-btn-active {
+            background-color: alpha(@accent_bg_color, 0.20);
+            background: alpha(@accent_bg_color, 0.20);
+            color: @accent_bg_color;
             border-radius: 9999px;
-            font-weight: bold;
-            box-shadow: 0 4px 12px @accent_shadow_45;
-            transition: all 0.2s ease;
+            font-weight: 700;
+            box-shadow: inset 0 0 0 1px alpha(@accent_bg_color, 0.38);
+            transition: all 0.18s ease;
         }
         button.player-btn-active image,
         button.flat.player-btn-active image,
+        .player-bar button.player-btn-active image,
+        .player-bar button.flat.player-btn-active image,
         button.player-btn-active label,
         button.flat.player-btn-active label {
-            color: #000000;
+            color: @accent_bg_color;
         }
         button.player-btn-active:hover,
-        button.flat.player-btn-active:hover {
-            background-color: @accent_hover_color;
-            background: @accent_hover_color;
-            color: #000000;
-            transform: scale(1.12);
+        button.flat.player-btn-active:hover,
+        .player-bar button.player-btn-active:hover,
+        .player-bar button.flat.player-btn-active:hover {
+            background-color: alpha(@accent_bg_color, 0.30);
+            background: alpha(@accent_bg_color, 0.30);
+            color: @accent_bg_color;
+            transform: scale(1.08);
         }
 
-
-
-        /* Album details hero header view */
+        /* ── Album Details Hero Header ──────────────────────────────────── */
         .album-details-hero {
-            border-radius: 16px;
+            border-radius: 18px;
             padding: 24px;
-            background-color: alpha(@accent_bg_color, 0.08);
-            border: 1px solid alpha(@accent_bg_color, 0.15);
-            margin-bottom: 20px;
+            background-color: alpha(@window_bg_color, 0.45);
+            background-image: linear-gradient(
+                135deg,
+                alpha(@accent_bg_color, 0.14) 0%,
+                alpha(@window_bg_color, 0.20) 100%
+            );
+            border: 1px solid alpha(currentColor, 0.09);
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.20);
+            margin-bottom: 12px;
         }
         .album-details-cover {
-            border-radius: 12px;
-            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+            border-radius: 14px;
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
         }
         .album-details-cover-fallback {
-            border-radius: 12px;
-            box-shadow: 0 12px 32px rgba(0, 0, 0, 0.4);
+            border-radius: 14px;
+            box-shadow: 0 14px 34px rgba(0, 0, 0, 0.42);
             color: #ffffff;
             font-weight: 800;
             font-size: 19px;
-            background-color: alpha(@accent_bg_color, 0.12);
+            background-color: alpha(@accent_bg_color, 0.16);
         }
         .album-details-header {
-            padding: 16px 0;
-            border-bottom: 1px solid alpha(currentColor, 0.08);
-            margin-bottom: 16px;
+            padding: 20px 24px;
         }
         .album-details-type {
-            font-size: 11px;
-            font-weight: bold;
-            letter-spacing: 1px;
-            color: alpha(currentColor, 0.6);
-        }
-        .album-details-title {
-            font-size: 32px;
+            font-size: 10.5px;
             font-weight: 800;
-            margin: 4px 0;
-            line-height: 1.2;
-        }
-        .album-details-artist {
-            font-size: 16px;
-            font-weight: bold;
+            letter-spacing: 1.4px;
             color: @accent_bg_color;
         }
+        .album-details-title {
+            font-size: 30px;
+            font-weight: 800;
+            margin: 2px 0;
+            letter-spacing: -0.4px;
+        }
+        .album-details-artist {
+            font-size: 15px;
+            font-weight: 700;
+            color: alpha(currentColor, 0.88);
+        }
         .album-details-meta {
-            font-size: 13px;
-            color: alpha(currentColor, 0.55);
-            margin-top: 4px;
+            font-size: 12.5px;
+            color: alpha(currentColor, 0.56);
+            margin-top: 2px;
         }
         .audio-info-label {
             font-size: 10px;
-            color: alpha(currentColor, 0.5);
-            font-weight: bold;
+            color: alpha(currentColor, 0.55);
+            font-weight: 700;
             margin-top: 2px;
             margin-bottom: 2px;
+        }
+
+        /* ── Right-hand Full-Height Lyrics Side Panel ───────────────────── */
+        .lyrics-side-panel {
+            min-width: 330px;
+            background-color: alpha(@window_bg_color, 0.52);
+            border-left: 1px solid alpha(currentColor, 0.09);
+        }
+        .lyrics-panel-header {
+            padding: 10px 12px 8px 16px;
+            border-bottom: 1px solid alpha(currentColor, 0.07);
+        }
+        .lyrics-badge {
+            font-size: 10px;
+            font-weight: 700;
+            padding: 2px 8px;
+            border-radius: 9999px;
+            background-color: alpha(@accent_bg_color, 0.16);
+            color: @accent_bg_color;
+        }
+        .lyrics-side-panel flowboxchild {
+            padding: 6px 10px;
+            border-radius: 10px;
+            transition: background-color 0.18s ease;
+        }
+        .lyrics-side-panel flowboxchild:hover {
+            background-color: alpha(currentColor, 0.06);
+        }
+        .lyrics-line {
+            font-size: 15px;
+            padding: 3px 2px;
+            transition: color 0.2s ease, opacity 0.2s ease;
+        }
+        .lyrics-line-inactive {
+            font-weight: 500;
+            opacity: 0.44;
+        }
+        .lyrics-line-inactive:hover {
+            opacity: 0.85;
+        }
+        .lyrics-line-active {
+            font-size: 17.5px;
+            font-weight: 800;
+            color: @accent_bg_color;
+            text-shadow: 0 2px 14px @accent_shadow_30;
+            opacity: 1.0;
         }
 """

@@ -34,10 +34,20 @@ if [ ! -d "$DIR/.venv" ]; then
     "$DIR/.venv/bin/pip" install mutagen requests
 fi
 
-# 3. Detectar KDE Plasma, Hyprland, Sway o Qtile en Wayland para forzar GDK_BACKEND=x11 (evita doble decoración y clics congelados)
-if [[ "$XDG_CURRENT_DESKTOP" =~ (KDE|plasma|Plasma|Hyprland|hyprland|sway|Sway|qtile|Qtile) ]] && [ "$XDG_SESSION_TYPE" = "wayland" ]; then
-    echo " Detectado $XDG_CURRENT_DESKTOP en Wayland. Forzando GDK_BACKEND=x11 para evitar problemas de clics en ventanas modales."
-    export GDK_BACKEND=x11
+# 3. Ajustar backend/renderer según el entorno gráfico en Wayland
+DESKTOP_ENV="${XDG_CURRENT_DESKTOP:-}"
+SESSION_TYPE="${XDG_SESSION_TYPE:-}"
+if [ "$SESSION_TYPE" = "wayland" ]; then
+    if [[ "$DESKTOP_ENV" =~ (niri|Niri) ]] || [ -n "${NIRI_SOCKET:-}" ]; then
+        echo " Detectado Niri en Wayland. Usando Wayland nativo con GSK_RENDERER=gl."
+        export GDK_BACKEND="${GDK_BACKEND:-wayland}"
+        export GSK_RENDERER="${GSK_RENDERER:-gl}"
+    elif [[ "$DESKTOP_ENV" =~ (GNOME|gnome|Unity|Pantheon) ]]; then
+        export GDK_BACKEND="${GDK_BACKEND:-wayland}"
+    elif [[ "$DESKTOP_ENV" =~ (KDE|plasma|Plasma|Hyprland|hyprland|sway|Sway|qtile|Qtile) ]]; then
+        echo " Detectado $DESKTOP_ENV en Wayland. Usando GDK_BACKEND=x11 para evitar problemas de clics en ventanas modales y doble decoración."
+        export GDK_BACKEND="${GDK_BACKEND:-x11}"
+    fi
 fi
 
 # 4. Ejecutar usando el intérprete de python del entorno virtual y configurando PYTHONPATH

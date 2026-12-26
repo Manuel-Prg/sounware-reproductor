@@ -106,12 +106,7 @@ class WindowLibraryScanMixin:
                         if paths:
                             self._start_scan(paths)
                 except GLib.Error as e:
-                    try:
-                        file = dialog.select_folder_finish(result)
-                        if file and file.get_path():
-                            self._start_scan([Path(file.get_path())])
-                    except Exception:
-                        print("Selección de carpetas cancelada o fallida:", e)
+                    print("Selección de carpetas cancelada o fallida:", e)
 
             if hasattr(dialog, "select_multiple_folders"):
                 dialog.select_multiple_folders(self, None, on_folders_selected)

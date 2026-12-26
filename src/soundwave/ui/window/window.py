@@ -619,13 +619,18 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         self._library_view._populate_albums()
         return False
 
-    def add_toast(self, message: str):
-        toast = Adw.Toast.new(message)
-        toast.set_timeout(4)
+    def add_toast(self, message):
+        if isinstance(message, Adw.Toast):
+            toast = message
+            label = toast.get_title()
+        else:
+            toast = Adw.Toast.new(str(message))
+            toast.set_timeout(4)
+            label = message
         try:
             self._library_view._toast_overlay.add_toast(toast)
         except Exception as e:
-            print(f"[Toast] {message} (no se pudo mostrar: {e})")
+            print(f"[Toast] {label} (no se pudo mostrar: {e})")
 
     def refresh_current_artwork(self):
         song = self.player.get_current_song()

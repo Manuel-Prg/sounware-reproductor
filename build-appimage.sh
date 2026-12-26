@@ -56,9 +56,17 @@ export PYTHONPATH="${HERE}/usr/bin:${PYTHONPATH:-}"
 export SOUNDWAVE_DATA_DIR="${HERE}/usr/share/soundwave/data"
 export XDG_DATA_DIRS="${HERE}/usr/share:${XDG_DATA_DIRS:-/usr/local/share:/usr/share}"
 
-# Forzar GDK_BACKEND=x11 en entornos Wayland no-GNOME para evitar congelamientos en modales y doble decoración
-if [[ "${XDG_CURRENT_DESKTOP:-}" =~ (KDE|plasma|Plasma|Hyprland|hyprland|sway|Sway|qtile|Qtile) ]] && [ "${XDG_SESSION_TYPE:-}" = "wayland" ]; then
-    export GDK_BACKEND=x11
+# Ajustar backend/renderer según el entorno gráfico en Wayland (respetando variables definidas por el usuario)
+DESKTOP_ENV="${XDG_CURRENT_DESKTOP:-}"
+if [ "${XDG_SESSION_TYPE:-}" = "wayland" ]; then
+    if [[ "${DESKTOP_ENV}" =~ (niri|Niri) ]] || [ -n "${NIRI_SOCKET:-}" ]; then
+        export GDK_BACKEND="${GDK_BACKEND:-wayland}"
+        export GSK_RENDERER="${GSK_RENDERER:-gl}"
+    elif [[ "${DESKTOP_ENV}" =~ (GNOME|gnome|Unity|Pantheon) ]]; then
+        export GDK_BACKEND="${GDK_BACKEND:-wayland}"
+    elif [[ "${DESKTOP_ENV}" =~ (KDE|plasma|Plasma|Hyprland|hyprland|sway|Sway|qtile|Qtile) ]]; then
+        export GDK_BACKEND="${GDK_BACKEND:-x11}"
+    fi
 fi
 
 exec "${HERE}/usr/python/bin/python3" -m soundwave "$@"

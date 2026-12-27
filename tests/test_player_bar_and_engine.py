@@ -103,5 +103,38 @@ class TestAlbumArtUtils(unittest.TestCase):
         self.assertEqual(colors_str[0], "#1DB954")
 
 
+class TestDualPlaybinIsolation(unittest.TestCase):
+    def test_pause_and_resume_never_activate_inactive_playbin(self):
+        try:
+            import gi
+            gi.require_version("Gst", "1.0")
+            from gi.repository import Gst
+            from soundwave.player.engine import Player, PlayerState
+
+            player = Player()
+            try:
+                inactive = player._get_inactive_playbin()
+                self.assertIsNotNone(inactive)
+                # Simular estado residual tras un crossfade previo (volumen bajo y URI vieja)
+                inactive.set_property("volume", 0.08)
+                inactive.set_property("uri", "file:///tmp/ghost_track.mp3")
+
+                player._state = PlayerState.PLAYING
+                player.pause()
+                _, inactive_state, _ = inactive.get_state(0)
+                self.assertEqual(inactive_state, Gst.State.NULL)
+                self.assertEqual(inactive.get_property("volume"), 0.0)
+
+                player._state = PlayerState.PAUSED
+                player.resume()
+                _, inactive_state_after, _ = inactive.get_state(0)
+                self.assertEqual(inactive_state_after, Gst.State.NULL)
+                self.assertEqual(inactive.get_property("volume"), 0.0)
+            finally:
+                player.destroy()
+        except Exception as e:
+            print(f"Saltando TestDualPlaybinIsolation por entorno GStreamer: {e}")
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -79,7 +79,7 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         # Lyrics panel on the right side of the main content area (hidden by default)
         self._lyrics_view = LyricsView()
         self._lyrics_view.set_visible(False)
-        self._lyrics_view.set_size_request(340, -1)
+        self._lyrics_view.set_size_request(370, -1)
         self._lyrics_view.set_vexpand(True)
         self._lyrics_view.set_hexpand(False)
         self._lyrics_view.set_seek_callback(self._on_lyrics_seek)

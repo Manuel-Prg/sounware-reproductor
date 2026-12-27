@@ -9,7 +9,11 @@ import re
 from pathlib import Path
 from typing import Optional
 
-from soundwave.core.rust_bridge import is_rust_enabled, rust_parse_autoeq_parametric
+from soundwave.core.rust_bridge import (
+    is_rust_enabled,
+    rust_extract_autoeq_parametric_filters,
+    rust_parse_autoeq_parametric,
+)
 
 CONFIG_DIR = Path(os.environ.get("XDG_CONFIG_HOME", Path.home() / ".config")) / "soundwave"
 HEADPHONE_PRESETS_FILE = CONFIG_DIR / "headphone_presets.json"
@@ -133,3 +137,59 @@ def import_autoeq_file(filepath: str, preset_name: str, target_freqs: list[float
     gains = [round(g + preamp, 2) for g in gains]
     save_headphone_preset(preset_name, gains)
     return gains
+
+
+def extract_autoeq_parametric_filters(text: str) -> tuple[list[dict], float]:
+    """
+    Extrae los filtros paramétricos exactos (PK, LSC, HSC con Fc, Gain, Q) y el Preamp
+    desde un archivo ParametricEq.txt de AutoEQ.
+    """
+    if is_rust_enabled():
+        res = rust_extract_autoeq_parametric_filters(text)
+        if res is not None:
+            return res
+
+    filters = []
+    preamp_db = 0.0
+    for line in text.splitlines():
+        line = line.strip()
+        m = re.match(r"Preamp\s*:\s*([-\d.]+)\s*dB", line, re.IGNORECASE)
+        if m:
+            preamp_db = float(m.group(1))
+            continue
+        m = re.match(
+            r"Filter\s+\d+\s*:\s*ON\s+(\w+)\s+Fc\s+([\d.]+)\s*Hz\s+Gain\s+([-\d.]+)\s*dB\s+Q\s+([\d.]+)",
+            line,
+            re.IGNORECASE,
+        )
+        if m:
+            kind = m.group(1).upper()
+            if kind not in ("PK", "LSC", "HSC"):
+                kind = "PK"
+            filters.append({
+                "enabled": True,
+                "kind": kind,
+                "freq": float(m.group(2)),
+                "gain": round(float(m.group(3)), 2),
+                "q": round(float(m.group(4)), 2),
+            })
+            continue
+        m_tbl = re.match(
+            r"^(low[\s-]shelf|high[\s-]shelf|peaking|peak)\s+([\d.,]+)\s+([\d.,]+)\s+([+-]?[\d.,]+)",
+            line,
+            re.IGNORECASE,
+        )
+        if m_tbl:
+            raw_k = m_tbl.group(1).lower()
+            kind = "LSC" if "low" in raw_k else ("HSC" if "high" in raw_k else "PK")
+            fc = float(m_tbl.group(2).replace(",", "."))
+            q_val = float(m_tbl.group(3).replace(",", "."))
+            g_val = float(m_tbl.group(4).replace(",", "."))
+            filters.append({
+                "enabled": True,
+                "kind": kind,
+                "freq": fc,
+                "gain": round(g_val, 2),
+                "q": round(q_val, 2),
+            })
+    return filters, preamp_db

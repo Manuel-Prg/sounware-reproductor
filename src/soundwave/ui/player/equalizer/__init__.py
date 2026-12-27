@@ -1,3 +1,6 @@
-from .dialog import EqualizerDialog
+"""Paquete UI del ecualizador gráfico y paramétrico."""
 
-__all__ = ["EqualizerDialog"]
+from .dialog import EqualizerDialog
+from .widgets import ParamNumberControl
+
+__all__ = ["EqualizerDialog", "ParamNumberControl"]

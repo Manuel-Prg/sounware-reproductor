@@ -1,4 +1,4 @@
-"""Estilos CSS del visualizador."""
+"""Estilos CSS del visualizador y del modal de discografía del artista."""
 
 from gi.repository import Gtk, Gdk
 
@@ -62,65 +62,168 @@ VISUALIZER_CSS = """
             padding: 3px 12px;
             margin-top: 6px;
         }
-        .discography-section {
-            background-color: rgba(16, 16, 20, 0.74);
-            border: 1px solid rgba(255, 255, 255, 0.10);
-            border-radius: 18px;
-            padding: 18px;
-            box-shadow: 0 12px 36px rgba(0, 0, 0, 0.45);
-            transition: all 0.3s ease;
+
+        /* ── Floating Artist Discography Modal Overlay ──────────────────── */
+        .discography-modal-backdrop {
+            background-color: rgba(6, 6, 10, 0.64);
         }
-        .discography-album-col {
+        .discography-modal-card {
+            background-color: rgba(20, 20, 26, 0.94);
+            border: 1px solid rgba(255, 255, 255, 0.12);
+            border-radius: 20px;
+            box-shadow: 0 24px 64px rgba(0, 0, 0, 0.68);
+        }
+        .discography-modal-header {
+            padding: 14px 16px;
             background-color: rgba(255, 255, 255, 0.03);
-            border: 1px solid rgba(255, 255, 255, 0.06);
-            border-radius: 14px;
-            padding: 12px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.08);
         }
-        .discography-header-icon {
+        .discography-artist-badge {
+            border-radius: 9999px;
+            background-color: rgba(255, 255, 255, 0.10);
             color: #ffffff;
-            opacity: 0.9;
         }
         .discography-header-title {
-            font-size: 11pt;
+            font-size: 12.5pt;
             font-weight: 800;
             color: #ffffff;
         }
         .discography-header-subtitle {
-            font-size: 8.5pt;
+            font-size: 9pt;
+            color: rgba(255, 255, 255, 0.56);
+        }
+        .discography-play-pill {
+            border-radius: 9999px;
+            padding: 5px 14px;
+            font-size: 9.5pt;
+            font-weight: 700;
+            background-color: rgba(255, 255, 255, 0.11);
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            color: #ffffff;
+            transition: background-color 0.18s ease, transform 0.18s ease;
+        }
+        .discography-play-pill:hover {
+            background-color: rgba(255, 255, 255, 0.20);
+            transform: scale(1.03);
+        }
+        .discography-close-btn {
+            color: rgba(255, 255, 255, 0.75);
+        }
+        .discography-close-btn:hover {
+            background-color: rgba(255, 255, 255, 0.12);
+            color: #ffffff;
+        }
+
+        /* Left Album Navigator Sidebar */
+        .discography-albums-sidebar {
+            border-right: 1px solid rgba(255, 255, 255, 0.08);
+            background-color: rgba(0, 0, 0, 0.18);
+        }
+        .discography-albums-list {
+            padding: 8px;
+            background-color: transparent;
+        }
+        .discography-album-nav-row {
+            border-radius: 12px;
+            margin: 2px 0;
+            background-color: transparent;
+            transition: background-color 0.16s ease;
+        }
+        .discography-album-nav-row:hover {
+            background-color: rgba(255, 255, 255, 0.07);
+        }
+        .discography-album-nav-row:selected {
+            background-color: rgba(255, 255, 255, 0.13);
+        }
+        .discography-nav-title {
+            font-size: 9.8pt;
+            font-weight: 700;
+            color: #ffffff;
+        }
+        .discography-nav-subtitle {
+            font-size: 8.3pt;
+            color: rgba(255, 255, 255, 0.52);
+            font-feature-settings: "tnum";
+        }
+        .discography-thumb {
+            border-radius: 8px;
+            background-color: rgba(255, 255, 255, 0.07);
+        }
+        .discography-hero-thumb {
+            border-radius: 10px;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.38);
+            background-color: rgba(255, 255, 255, 0.08);
+        }
+        .discography-thumb-fallback {
+            background-color: rgba(255, 255, 255, 0.08);
+            color: rgba(255, 255, 255, 0.65);
+        }
+
+        /* Right Selected Album Detail & Scrollable Tracklist */
+        .discography-detail-pane {
+            padding: 0;
+        }
+        .discography-album-hero {
+            padding: 12px 16px;
+            border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+            background-color: rgba(255, 255, 255, 0.015);
+        }
+        .discography-detail-album-title {
+            font-size: 11.5pt;
+            font-weight: 800;
+            color: #ffffff;
+        }
+        .discography-detail-album-meta {
+            font-size: 8.8pt;
             color: rgba(255, 255, 255, 0.55);
+            font-feature-settings: "tnum";
+        }
+        .discography-album-play-btn {
+            background-color: @accent_bg_color;
+            color: @accent_on_color;
+            border: none;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+            transition: transform 0.18s ease, background-color 0.18s ease;
+        }
+        .discography-album-play-btn image {
+            color: @accent_on_color;
+        }
+        .discography-album-play-btn:hover {
+            background-color: @accent_hover_color;
+            transform: scale(1.08);
         }
         .discography-listbox {
             background-color: transparent;
-            border-radius: 12px;
+            padding: 6px 8px 10px 8px;
         }
-        .discography-album-icon {
-            color: rgba(255, 255, 255, 0.75);
-        }
-        .discography-album-title {
-            font-size: 9.5pt;
-            font-weight: 700;
-            color: rgba(255, 255, 255, 0.92);
-            border-bottom: 1px solid rgba(255, 255, 255, 0.07);
-            padding-bottom: 6px;
+        .discography-disc-divider {
+            font-size: 8pt;
+            font-weight: 800;
+            letter-spacing: 1.2px;
+            color: rgba(255, 255, 255, 0.42);
+            padding: 8px 10px 2px 10px;
         }
         .discography-song-row {
             background-color: transparent;
-            border-radius: 8px;
-            margin: 2px 0;
+            border-radius: 9px;
+            margin: 1px 0;
             transition: background-color 0.15s ease;
         }
         .discography-song-row:hover {
             background-color: rgba(255, 255, 255, 0.08);
         }
-        .discography-song-icon {
-            color: rgba(255, 255, 255, 0.45);
+        .discography-song-number {
+            font-size: 9pt;
+            font-feature-settings: "tnum";
+            color: rgba(255, 255, 255, 0.42);
         }
         .discography-song-title {
-            font-size: 9pt;
-            color: rgba(255, 255, 255, 0.84);
+            font-size: 9.8pt;
+            font-weight: 500;
+            color: rgba(255, 255, 255, 0.90);
         }
         .discography-song-duration {
-            font-size: 8.5pt;
+            font-size: 8.8pt;
             font-feature-settings: "tnum";
             color: rgba(255, 255, 255, 0.48);
         }

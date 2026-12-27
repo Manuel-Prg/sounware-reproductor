@@ -275,6 +275,81 @@ class TestRustPhases1To4(unittest.TestCase):
             mags = rust_parse_spectrum_structure("spectrum, magnitude=(float){ -15.5, -42.0 };")
             self.assertEqual(mags, [-15.5, -42.0])
 
+    def test_dsp_31_bands_parametric_tone_and_dynamics(self):
+        from soundwave.player.engine.pipeline import compute_dsp_snapshot
+        from soundwave.player.headphone_presets import extract_autoeq_parametric_filters
+
+        # 1. 31-band ISO preset + Bass & Treble shelves + Auto-Headroom
+        rock_31 = get_preset("Rock", n_bands=31)
+        self.assertEqual(len(rock_31), 31)
+
+        snap = compute_dsp_snapshot(
+            enabled=True,
+            eq_mode="graphic",
+            graphic_n_bands=31,
+            graphic_gains=rock_31,
+            parametric_bands=[],
+            preamp_db=0.0,
+            bass_db=3.5,
+            treble_db=2.0,
+            balance=0.30,
+            auto_headroom=True,
+            peak_limiter=True,
+            compressor=True,
+            curve_samples=128,
+        )
+        self.assertEqual(len(snap["stages"]), 33)  # 31 ISO bands + Bass shelf + Treble shelf
+        self.assertLess(snap["effective_preamp_db"], -3.0)
+        self.assertGreater(snap["headroom_reduction_db"], 3.0)
+        self.assertAlmostEqual(snap["balance"], 0.30, places=3)
+        self.assertTrue(snap["peak_limiter_enabled"])
+        self.assertLess(snap["compressor_ratio"], 1.0)
+        self.assertEqual(len(snap["curve_points"]), 129)
+
+        # 2. Exact AutoEQ parametric filter extraction + Parametric DSP mode
+        autoeq_sample = (
+            "Preamp: -5.8 dB\n"
+            "Filter 1: ON LSC Fc 105 Hz Gain 5.5 dB Q 0.70\n"
+            "Filter 2: ON PK Fc 3250 Hz Gain -3.8 dB Q 2.40\n"
+            "Filter 3: ON HSC Fc 10000 Hz Gain 2.5 dB Q 0.71\n"
+        )
+        p_filters, preamp = extract_autoeq_parametric_filters(autoeq_sample)
+        self.assertEqual(len(p_filters), 3)
+        self.assertAlmostEqual(preamp, -5.8, places=2)
+        self.assertEqual([f["kind"] for f in p_filters], ["LSC", "PK", "HSC"])
+
+        p_snap = compute_dsp_snapshot(
+            enabled=True,
+            eq_mode="parametric",
+            graphic_n_bands=10,
+            graphic_gains=[0.0] * 10,
+            parametric_bands=p_filters,
+            preamp_db=preamp,
+            auto_headroom=True,
+            peak_limiter=True,
+            compressor=False,
+        )
+        self.assertEqual(len(p_snap["stages"]), 3)
+        self.assertEqual(len(p_snap["node_points"]), 3)
+
+        # 3.Copied table directly from autoeq.app web UI (Filter Type | Frequency | Q | Gain)
+        autoeq_web_table = (
+            "Filter Type\tFrequency (Hz)\tQ\tGain (dB)\n"
+            "Low shelf\t105\t0.70\t-0.4\n"
+            "Peaking\t146\t0.42\t-5.2\n"
+            "Peaking\t327\t1.03\t4.9\n"
+            "Peaking\t689\t0.91\t2.5\n"
+            "High shelf\t10000\t0.70\t-3.0\n"
+            "Preamp: -2.8 dB\n"
+        )
+        web_filters, web_preamp = extract_autoeq_parametric_filters(autoeq_web_table)
+        self.assertEqual(len(web_filters), 5)
+        self.assertAlmostEqual(web_preamp, -2.8, places=2)
+        self.assertEqual([f["kind"] for f in web_filters], ["LSC", "PK", "PK", "PK", "HSC"])
+        self.assertAlmostEqual(web_filters[1]["freq"], 146.0)
+        self.assertAlmostEqual(web_filters[1]["q"], 0.42)
+        self.assertAlmostEqual(web_filters[1]["gain"], -5.2)
+
 
 if __name__ == "__main__":
     unittest.main()

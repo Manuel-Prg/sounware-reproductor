@@ -7,6 +7,7 @@ use pyo3::types::{PyBytes, PyDict, PyModule};
 
 pub mod color;
 pub mod database;
+pub mod dsp;
 pub mod lastfm;
 pub mod lyrics;
 pub mod metadata;
@@ -353,6 +354,93 @@ fn parse_spectrum_structure(struct_str: &str) -> Vec<f64> {
     player::parse_spectrum_structure(struct_str)
 }
 
+#[pyfunction]
+fn extract_autoeq_parametric_filters(text: &str) -> (Vec<(String, f64, f64, f64)>, f64) {
+    dsp::extract_autoeq_parametric_filters(text)
+}
+
+#[pyfunction]
+#[pyo3(signature = (
+    enabled,
+    eq_mode,
+    graphic_n_bands,
+    graphic_gains,
+    parametric_bands,
+    preamp_db = 0.0,
+    bass_db = 0.0,
+    treble_db = 0.0,
+    balance = 0.0,
+    auto_headroom = true,
+    peak_limiter = true,
+    compressor = false,
+    curve_samples = 200
+))]
+fn synthesize_dsp_snapshot(
+    py: Python<'_>,
+    enabled: bool,
+    eq_mode: &str,
+    graphic_n_bands: usize,
+    graphic_gains: Vec<f64>,
+    parametric_bands: Vec<(bool, String, f64, f64, f64)>,
+    preamp_db: f64,
+    bass_db: f64,
+    treble_db: f64,
+    balance: f64,
+    auto_headroom: bool,
+    peak_limiter: bool,
+    compressor: bool,
+    curve_samples: usize,
+) -> PyResult<PyObject> {
+    let mode_owned = eq_mode.to_owned();
+    let p_bands: Vec<dsp::ParametricBand> = parametric_bands
+        .into_iter()
+        .map(|(en, kind, fc, g, q)| dsp::ParametricBand {
+            enabled: en,
+            kind: dsp::BiquadKind::from_str(&kind),
+            freq_hz: fc,
+            gain_db: g,
+            q,
+        })
+        .collect();
+
+    let snap = py.allow_threads(move || {
+        dsp::synthesize_dsp_snapshot(
+            enabled,
+            &mode_owned,
+            graphic_n_bands,
+            &graphic_gains,
+            &p_bands,
+            preamp_db,
+            bass_db,
+            treble_db,
+            balance,
+            auto_headroom,
+            peak_limiter,
+            compressor,
+            curve_samples,
+        )
+    });
+
+    let stages_vec: Vec<(f64, f64, f64, i32)> = snap
+        .stages
+        .into_iter()
+        .map(|s| (s.freq_hz, s.bandwidth_hz, s.gain_db, s.band_type))
+        .collect();
+
+    let dict = PyDict::new(py);
+    dict.set_item("stages", stages_vec)?;
+    dict.set_item("effective_preamp_db", snap.effective_preamp_db)?;
+    dict.set_item("headroom_reduction_db", snap.headroom_reduction_db)?;
+    dict.set_item("linear_preamp", snap.linear_preamp)?;
+    dict.set_item("balance", snap.balance)?;
+    dict.set_item("peak_limiter_enabled", snap.peak_limiter_enabled)?;
+    dict.set_item("compressor_threshold", snap.compressor_threshold)?;
+    dict.set_item("compressor_ratio", snap.compressor_ratio)?;
+    dict.set_item("curve_points", snap.curve_points)?;
+    dict.set_item("node_points", snap.node_points)?;
+    Ok(dict.into_any().unbind())
+}
+
 #[pymodule]
 fn soundwave_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     // Clases nativas (Fases 2 y 4)
@@ -397,6 +485,8 @@ fn soundwave_core(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(parse_autoeq_parametric, m)?)?;
     m.add_function(wrap_pyfunction!(compute_replaygain_volume, m)?)?;
     m.add_function(wrap_pyfunction!(parse_spectrum_structure, m)?)?;
+    m.add_function(wrap_pyfunction!(extract_autoeq_parametric_filters, m)?)?;
+    m.add_function(wrap_pyfunction!(synthesize_dsp_snapshot, m)?)?;
 
     Ok(())
 }

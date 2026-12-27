@@ -18,7 +18,13 @@ from .types import (
     PlayerState, PlaybackPosition,
     StateChangeCallback, SongChangeCallback, PositionCallback, EosCallback,
 )
-from .pipeline import create_playbin_element, attach_equalizer_to_playbin, apply_equalizer_gains_to_elements
+from .pipeline import (
+    DspChain,
+    create_playbin_element,
+    attach_dsp_chain_to_playbin,
+    compute_dsp_snapshot,
+    apply_dsp_snapshot_to_chains,
+)
 
 _SPECTRUM_BRACES_RE = re.compile(r'magnitude=(?:\([a-zA-Z]+\))?{([^}]+)}')
 _SPECTRUM_FLOAT_RE = re.compile(r'magnitude=\(float\)([-0-9.]*)')
@@ -34,6 +40,8 @@ class Player:
         self._eq2: Optional[Gst.Element] = None
         self._spec1: Optional[Gst.Element] = None
         self._spec2: Optional[Gst.Element] = None
+        self._dsp1: Optional[DspChain] = None
+        self._dsp2: Optional[DspChain] = None
         self._state      = PlayerState.STOPPED
         self._current_song: Optional[Song] = None
         self._queue_manager = QueueManager()
@@ -42,14 +50,31 @@ class Player:
         self._spectrum:  Optional[Gst.Element] = None
         
         from soundwave.library.config.config import load_settings
-        from soundwave.player.equalizer import BAND_MODES
+        from soundwave.player.equalizer import BAND_MODES, DEFAULT_PARAMETRIC_BANDS
         settings = load_settings()
+        self._equalizer_mode: str = settings.get("equalizer_mode", "graphic")
+        if self._equalizer_mode not in ("graphic", "parametric"):
+            self._equalizer_mode = "graphic"
         self._equalizer_n_bands: int = settings.get("equalizer_n_bands", 10)
         if self._equalizer_n_bands not in BAND_MODES:
             self._equalizer_n_bands = 10
-        self._equalizer_bands: list[float] = settings.get("equalizer_bands", [0.0] * self._equalizer_n_bands)
+        raw_bands = settings.get("equalizer_bands", [0.0] * self._equalizer_n_bands)
+        if len(raw_bands) != self._equalizer_n_bands:
+            raw_bands = (list(raw_bands) + [0.0] * self._equalizer_n_bands)[:self._equalizer_n_bands]
+        self._equalizer_bands: list[float] = list(raw_bands)
+        self._parametric_bands: list[dict] = settings.get(
+            "equalizer_parametric_bands",
+            [dict(b) for b in DEFAULT_PARAMETRIC_BANDS],
+        )
         self._equalizer_enabled: bool = settings.get("equalizer_enabled", True)
-        self._equalizer_preamp: float = settings.get("equalizer_preamp", 0.0)
+        self._equalizer_preamp: float = float(settings.get("equalizer_preamp", 0.0))
+        self._tone_bass: float = float(settings.get("equalizer_bass", 0.0))
+        self._tone_treble: float = float(settings.get("equalizer_treble", 0.0))
+        self._stereo_balance: float = float(settings.get("equalizer_balance", 0.0))
+        self._auto_headroom: bool = bool(settings.get("equalizer_auto_headroom", True))
+        self._peak_limiter: bool = bool(settings.get("equalizer_peak_limiter", True))
+        self._compressor_enabled: bool = bool(settings.get("equalizer_compressor", False))
+        self._last_dsp_snapshot: Optional[dict] = None
         self._replaygain_mode: str = settings.get("replaygain_mode", "track")
         self._crossfade_duration: float = settings.get("crossfade_duration", 0)
         self._gapless_enabled: bool = settings.get("gapless_enabled", True)
@@ -85,25 +110,65 @@ class Player:
         self._playbin1 = self._create_playbin("playbin1")
         self._playbin2 = self._create_playbin("playbin2")
         self._playbin = self._playbin1
-        
-        self._eq1, self._spec1 = attach_equalizer_to_playbin(self._playbin1, "equalizer1", "spectrum1")
-        self._eq2, self._spec2 = attach_equalizer_to_playbin(self._playbin2, "equalizer2", "spectrum2")
-        
+
+        self._dsp1 = attach_dsp_chain_to_playbin(self._playbin1, "equalizer1", "spectrum1")
+        self._dsp2 = attach_dsp_chain_to_playbin(self._playbin2, "equalizer2", "spectrum2")
+        self._eq1, self._spec1 = self._dsp1.eq, self._dsp1.spec
+        self._eq2, self._spec2 = self._dsp2.eq, self._dsp2.spec
+
         self._equalizer = self._eq1
         self._spectrum = self._spec1
-        
+
         self._apply_equalizer_gains()
 
+    def get_dsp_snapshot(self, curve_samples: int = 200) -> dict:
+        snap = compute_dsp_snapshot(
+            enabled=self._equalizer_enabled,
+            eq_mode=getattr(self, "_equalizer_mode", "graphic"),
+            graphic_n_bands=self._equalizer_n_bands,
+            graphic_gains=self._equalizer_bands,
+            parametric_bands=getattr(self, "_parametric_bands", []),
+            preamp_db=getattr(self, "_equalizer_preamp", 0.0),
+            bass_db=getattr(self, "_tone_bass", 0.0),
+            treble_db=getattr(self, "_tone_treble", 0.0),
+            balance=getattr(self, "_stereo_balance", 0.0),
+            auto_headroom=getattr(self, "_auto_headroom", True),
+            peak_limiter=getattr(self, "_peak_limiter", True),
+            compressor=getattr(self, "_compressor_enabled", False),
+            curve_samples=curve_samples,
+        )
+        self._last_dsp_snapshot = snap
+        return snap
+
     def _apply_equalizer_gains(self):
-        apply_equalizer_gains_to_elements(
-            (self._eq1, self._eq2),
+        snap = self.get_dsp_snapshot(curve_samples=160)
+        apply_dsp_snapshot_to_chains(
+            (self._dsp1, self._dsp2),
+            snap,
+            self._equalizer_enabled,
             self._equalizer_bands,
             self._equalizer_n_bands,
-            self._equalizer_enabled,
-            getattr(self, "_equalizer_preamp", 0.0)
         )
 
     # --- Public API ---
+
+    def _get_inactive_playbin(self) -> Optional[Gst.Element]:
+        if not self._playbin1 or not self._playbin2:
+            return None
+        return self._playbin2 if self._playbin == self._playbin1 else self._playbin1
+
+    def _shutdown_playbin(self, pb: Optional[Gst.Element]):
+        if pb is None:
+            return
+        try:
+            pb.set_property("volume", 0.0)
+        except Exception:
+            pass
+        pb.set_state(Gst.State.NULL)
+        try:
+            pb.set_property("uri", "")
+        except Exception:
+            pass
 
     def play_file(self, song: Song):
         self._stop_position_timer()
@@ -111,6 +176,7 @@ class Player:
         self._reset_crossfade_state()
         self._next_song = None
 
+        self._shutdown_playbin(self._get_inactive_playbin())
         self._playbin.set_state(Gst.State.NULL)
         self._playbin.set_property("uri", Path(song.filepath).resolve().as_uri())
         self._current_song = song
@@ -133,17 +199,16 @@ class Player:
     def pause(self):
         if self._state == PlayerState.PLAYING:
             self._finish_crossfade_immediately()
-            if self._playbin1:
-                self._playbin1.set_state(Gst.State.PAUSED)
-            if self._playbin2:
-                self._playbin2.set_state(Gst.State.PAUSED)
+            self._shutdown_playbin(self._get_inactive_playbin())
+            if self._playbin:
+                self._playbin.set_state(Gst.State.PAUSED)
 
     def resume(self):
         if self._state == PlayerState.PAUSED:
-            if self._playbin1:
-                self._playbin1.set_state(Gst.State.PLAYING)
-            if self._playbin2:
-                self._playbin2.set_state(Gst.State.PLAYING)
+            self._shutdown_playbin(self._get_inactive_playbin())
+            if self._playbin:
+                self._apply_volume_with_gain()
+                self._playbin.set_state(Gst.State.PLAYING)
 
     def play(self):
         if self._state == PlayerState.PAUSED:
@@ -154,10 +219,8 @@ class Player:
     def stop(self):
         self._stop_position_timer()
         self._reset_crossfade_state()
-        if self._playbin1:
-            self._playbin1.set_state(Gst.State.NULL)
-        if self._playbin2:
-            self._playbin2.set_state(Gst.State.NULL)
+        self._shutdown_playbin(self._playbin1)
+        self._shutdown_playbin(self._playbin2)
         self._set_state(PlayerState.STOPPED)
         self._emit_position(PlaybackPosition(0, 0))
 
@@ -306,6 +369,80 @@ class Player:
     def get_equalizer_preamp(self) -> float:
         return getattr(self, "_equalizer_preamp", 0.0)
 
+    def get_eq_mode(self) -> str:
+        return getattr(self, "_equalizer_mode", "graphic")
+
+    def set_eq_mode(self, mode: str):
+        if mode not in ("graphic", "parametric"):
+            mode = "graphic"
+        self._equalizer_mode = mode
+        from soundwave.library.config.config import save_setting
+        save_setting("equalizer_mode", mode)
+        self._apply_equalizer_gains()
+
+    def get_parametric_bands(self) -> list[dict]:
+        return [dict(b) for b in getattr(self, "_parametric_bands", [])]
+
+    def set_parametric_bands(self, bands: list[dict]):
+        self._parametric_bands = [dict(b) for b in bands]
+        from soundwave.library.config.config import save_setting
+        save_setting("equalizer_parametric_bands", self._parametric_bands)
+        self._apply_equalizer_gains()
+
+    def get_tone_bass(self) -> float:
+        return float(getattr(self, "_tone_bass", 0.0))
+
+    def set_tone_bass(self, bass_db: float):
+        self._tone_bass = max(-12.0, min(12.0, float(bass_db)))
+        from soundwave.library.config.config import save_setting
+        save_setting("equalizer_bass", self._tone_bass)
+        self._apply_equalizer_gains()
+
+    def get_tone_treble(self) -> float:
+        return float(getattr(self, "_tone_treble", 0.0))
+
+    def set_tone_treble(self, treble_db: float):
+        self._tone_treble = max(-12.0, min(12.0, float(treble_db)))
+        from soundwave.library.config.config import save_setting
+        save_setting("equalizer_treble", self._tone_treble)
+        self._apply_equalizer_gains()
+
+    def get_stereo_balance(self) -> float:
+        return float(getattr(self, "_stereo_balance", 0.0))
+
+    def set_stereo_balance(self, balance: float):
+        self._stereo_balance = max(-1.0, min(1.0, float(balance)))
+        from soundwave.library.config.config import save_setting
+        save_setting("equalizer_balance", self._stereo_balance)
+        self._apply_equalizer_gains()
+
+    def get_auto_headroom(self) -> bool:
+        return bool(getattr(self, "_auto_headroom", True))
+
+    def set_auto_headroom(self, enabled: bool):
+        self._auto_headroom = bool(enabled)
+        from soundwave.library.config.config import save_setting
+        save_setting("equalizer_auto_headroom", self._auto_headroom)
+        self._apply_equalizer_gains()
+
+    def get_peak_limiter(self) -> bool:
+        return bool(getattr(self, "_peak_limiter", True))
+
+    def set_peak_limiter(self, enabled: bool):
+        self._peak_limiter = bool(enabled)
+        from soundwave.library.config.config import save_setting
+        save_setting("equalizer_peak_limiter", self._peak_limiter)
+        self._apply_equalizer_gains()
+
+    def get_compressor_enabled(self) -> bool:
+        return bool(getattr(self, "_compressor_enabled", False))
+
+    def set_compressor_enabled(self, enabled: bool):
+        self._compressor_enabled = bool(enabled)
+        from soundwave.library.config.config import save_setting
+        save_setting("equalizer_compressor", self._compressor_enabled)
+        self._apply_equalizer_gains()
+
     # --- State queries ---
 
     def get_state(self) -> PlayerState:
@@ -389,21 +526,20 @@ class Player:
     def _reset_crossfade_state(self):
         self._cancel_crossfade_timers()
         self._crossfade_triggered = False
-        inactive_playbin = self._playbin2 if self._playbin == self._playbin1 else self._playbin1
-        if inactive_playbin:
-            inactive_playbin.set_state(Gst.State.NULL)
+        self._shutdown_playbin(self._get_inactive_playbin())
         if self._playbin:
             self._apply_volume_with_gain()
 
     def _finish_crossfade_immediately(self):
         self._cancel_crossfade_timers()
+        self._crossfade_triggered = False
+        self._shutdown_playbin(self._get_inactive_playbin())
         if self._playbin:
             self._apply_volume_with_gain()
-        inactive_playbin = self._playbin2 if self._playbin == self._playbin1 else self._playbin1
-        if inactive_playbin:
-            inactive_playbin.set_state(Gst.State.NULL)
 
     def _on_about_to_finish(self, playbin):
+        if playbin != self._playbin:
+            return
         if self._crossfade_duration > 0:
             return
             
@@ -444,14 +580,21 @@ class Player:
             self._crossfade_fade_in_timer = None
 
     def _trigger_crossfade_transition(self, duration: float):
+        if self._crossfade_timer_id is not None:
+            self._finish_crossfade_immediately()
+
         next_idx = self._queue_manager.get_next_index()
         if next_idx == -1:
+            self._crossfade_triggered = False
             return
                 
         next_song = self._queue_manager.queue[next_idx]
         
         active_playbin = self._playbin
-        inactive_playbin = self._playbin2 if active_playbin == self._playbin1 else self._playbin1
+        inactive_playbin = self._get_inactive_playbin()
+        if inactive_playbin is None or active_playbin is None:
+            self._crossfade_triggered = False
+            return
         
         inactive_playbin.set_state(Gst.State.NULL)
         inactive_playbin.set_property("uri", Path(next_song.filepath).resolve().as_uri())
@@ -459,21 +602,21 @@ class Player:
         
         self._apply_equalizer_gains()
         
-        inactive_playbin.set_state(Gst.State.PLAYING)
-        
         self._playbin = inactive_playbin
         self._queue_manager.current_index = next_idx
         self._current_song = next_song
-        self._emit_song()
         
         self._start_crossfade_timer(active_playbin, inactive_playbin, duration)
+        inactive_playbin.set_state(Gst.State.PLAYING)
+        self._emit_song()
 
     def _start_crossfade_timer(self, fade_out_playbin, fade_in_playbin, duration: float):
         self._cancel_crossfade_timers()
         
         total_steps = int(duration * 10)
         if total_steps <= 0:
-            fade_out_playbin.set_state(Gst.State.NULL)
+            self._shutdown_playbin(fade_out_playbin)
+            self._crossfade_triggered = False
             self._apply_volume_with_gain()
             return
             
@@ -490,10 +633,11 @@ class Player:
             steps_remaining -= 1
             
             if steps_remaining <= 0:
-                fade_out_playbin.set_state(Gst.State.NULL)
+                self._shutdown_playbin(fade_out_playbin)
                 if self._playbin == fade_in_playbin:
                     fade_in_playbin.set_property("volume", target_volume)
                 self._crossfade_timer_id = None
+                self._crossfade_triggered = False
                 return False
                 
             vol_out = max(0.0, fade_out_playbin.get_property("volume") - step_out)
@@ -582,7 +726,7 @@ class Player:
                         pass
         else:
             if t == Gst.MessageType.EOS:
-                message.src.set_state(Gst.State.NULL)
+                self._shutdown_playbin(message.src)
 
     def _on_eos(self):
         self._emit_eos()
@@ -596,7 +740,7 @@ class Player:
             return
         self._state = state
         if state in (PlayerState.STOPPED, PlayerState.PAUSED):
-            self._cancel_crossfade_timers()
+            self._finish_crossfade_immediately()
         for cb in self._state_callbacks:
             cb(state)
 

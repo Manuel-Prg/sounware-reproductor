@@ -382,3 +382,68 @@ def rust_parse_spectrum_structure(struct_str: str) -> Optional[list[float]]:
     if not is_rust_enabled():
         return None
     return list(_rust.parse_spectrum_structure(struct_str))
+
+
+def rust_extract_autoeq_parametric_filters(
+    text: str,
+) -> Optional[tuple[list[dict[str, Any]], float]]:
+    if not is_rust_enabled() or not hasattr(_rust, "extract_autoeq_parametric_filters"):
+        return None
+    raw_filters, preamp = _rust.extract_autoeq_parametric_filters(text)
+    filters = [
+        {
+            "enabled": True,
+            "kind": str(kind),
+            "freq": float(fc),
+            "gain": round(float(g), 2),
+            "q": round(float(q), 2),
+        }
+        for kind, fc, g, q in raw_filters
+    ]
+    return filters, float(preamp)
+
+
+def rust_synthesize_dsp_snapshot(
+    enabled: bool,
+    eq_mode: str,
+    graphic_n_bands: int,
+    graphic_gains: list[float],
+    parametric_bands: list[dict[str, Any]],
+    preamp_db: float = 0.0,
+    bass_db: float = 0.0,
+    treble_db: float = 0.0,
+    balance: float = 0.0,
+    auto_headroom: bool = True,
+    peak_limiter: bool = True,
+    compressor: bool = False,
+    curve_samples: int = 200,
+) -> Optional[dict[str, Any]]:
+    if not is_rust_enabled() or not hasattr(_rust, "synthesize_dsp_snapshot"):
+        return None
+    p_tuples = [
+        (
+            bool(b.get("enabled", True)),
+            str(b.get("kind", "PK")),
+            float(b.get("freq", 1000.0)),
+            float(b.get("gain", 0.0)),
+            float(b.get("q", 1.0)),
+        )
+        for b in (parametric_bands or [])
+    ]
+    return dict(
+        _rust.synthesize_dsp_snapshot(
+            bool(enabled),
+            str(eq_mode),
+            int(graphic_n_bands),
+            [float(g) for g in (graphic_gains or [])],
+            p_tuples,
+            float(preamp_db),
+            float(bass_db),
+            float(treble_db),
+            float(balance),
+            bool(auto_headroom),
+            bool(peak_limiter),
+            bool(compressor),
+            int(curve_samples),
+        )
+    )

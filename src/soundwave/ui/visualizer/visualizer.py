@@ -217,18 +217,46 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
 
         overlay_box.append(labels_box)
 
-        self._discography_revealer = Gtk.Revealer()
-        self._discography_revealer.set_transition_type(Gtk.RevealerTransitionType.SLIDE_DOWN)
-        self._discography_revealer.set_transition_duration(250)
-        self._discography_revealer.set_reveal_child(False)
-
-        self._discography_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
-        self._discography_box.set_halign(Gtk.Align.CENTER)
-        self._discography_revealer.set_child(self._discography_box)
-        overlay_box.append(self._discography_revealer)
-
         overlay_scroll.set_child(overlay_box)
         self.add_overlay(overlay_scroll)
+
+        # Floating in-window Glassmorphic Modal Overlay for Artist Discography
+        self._discography_revealer = Gtk.Revealer()
+        self._discography_revealer.set_transition_type(Gtk.RevealerTransitionType.CROSSFADE)
+        self._discography_revealer.set_transition_duration(180)
+        self._discography_revealer.set_reveal_child(False)
+        self._discography_revealer.set_visible(False)
+        self._discography_revealer.set_hexpand(True)
+        self._discography_revealer.set_vexpand(True)
+
+        modal_overlay = Gtk.Overlay()
+        modal_overlay.set_hexpand(True)
+        modal_overlay.set_vexpand(True)
+
+        backdrop = Gtk.Box()
+        backdrop.set_hexpand(True)
+        backdrop.set_vexpand(True)
+        backdrop.add_css_class("discography-modal-backdrop")
+        backdrop_click = Gtk.GestureClick()
+        backdrop_click.connect("pressed", lambda g, n, x, y: self._close_discography())
+        backdrop.add_controller(backdrop_click)
+        modal_overlay.set_child(backdrop)
+
+        self._discography_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        self._discography_box.set_halign(Gtk.Align.CENTER)
+        self._discography_box.set_valign(Gtk.Align.CENTER)
+        self._discography_box.set_margin_top(20)
+        self._discography_box.set_margin_bottom(24)
+        self._discography_box.set_margin_start(20)
+        self._discography_box.set_margin_end(20)
+        modal_overlay.add_overlay(self._discography_box)
+
+        self._discography_revealer.set_child(modal_overlay)
+        self.add_overlay(self._discography_revealer)
+
+        key_ctrl = Gtk.EventControllerKey()
+        key_ctrl.connect("key-pressed", self._on_visualizer_key_pressed)
+        self.add_controller(key_ctrl)
 
         load_visualizer_css()
 
@@ -389,8 +417,7 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
             self._fg_color = (0.8, 0.8, 0.8)
             self._current_artist = ""
             if self._show_discography:
-                self._show_discography = False
-                self._discography_revealer.set_reveal_child(False)
+                self._close_discography()
             self._update_theme_colors()
             return
 

@@ -651,10 +651,161 @@ APP_CSS_TEMPLATE = """
         }
 
         .eq-curve-card {
-            background-color: alpha(currentColor, 0.045);
+            background-color: alpha(currentColor, 0.035);
             border-radius: 14px;
+            border: 1px solid alpha(currentColor, 0.08);
+            padding: 8px;
+        }
+        .eq-section-title {
+            font-size: 15px;
+            font-weight: 800;
+            letter-spacing: -0.2px;
+        }
+        .eq-rust-badge {
+            font-size: 10px;
+            font-weight: 800;
+            padding: 2px 8px;
+            border-radius: 9999px;
+            background-color: alpha(@accent_bg_color, 0.18);
+            color: @accent_bg_color;
+        }
+        .eq-subtle-desc {
+            font-size: 11.5px;
+            color: alpha(currentColor, 0.54);
+        }
+        .eq-preset-pill > button {
+            border-radius: 9999px;
+            padding: 5px 14px;
+            background-color: alpha(currentColor, 0.07);
+            border: 1px solid alpha(currentColor, 0.11);
+            font-weight: 700;
+        }
+        .eq-segmented-box {
+            background-color: alpha(currentColor, 0.06);
             border: 1px solid alpha(currentColor, 0.09);
-            padding: 10px;
+            border-radius: 9999px;
+            padding: 2px;
+        }
+        .eq-seg-btn {
+            border-radius: 9999px;
+            padding: 3px 12px;
+            min-height: 24px;
+            font-size: 12px;
+            font-weight: 600;
+            background: transparent;
+            border: none;
+            box-shadow: none;
+            color: alpha(currentColor, 0.65);
+            transition: background-color 0.16s ease, color 0.16s ease;
+        }
+        .eq-seg-btn:hover {
+            color: currentColor;
+            background-color: alpha(currentColor, 0.06);
+        }
+        .eq-seg-btn.active {
+            background-color: alpha(currentColor, 0.16);
+            color: #ffffff;
+            font-weight: 800;
+        }
+        .eq-faders-card,
+        .eq-settings-card {
+            background-color: alpha(currentColor, 0.035);
+            border: 1px solid alpha(currentColor, 0.08);
+            border-radius: 16px;
+        }
+        .eq-settings-card {
+            padding: 16px 18px;
+        }
+        .eq-fader-val {
+            font-size: 10.5px;
+            font-weight: 700;
+            font-feature-settings: "tnum";
+            color: alpha(currentColor, 0.78);
+        }
+        .eq-fader-freq {
+            font-size: 10.5px;
+            font-weight: 600;
+            font-feature-settings: "tnum";
+            color: alpha(currentColor, 0.52);
+        }
+        .eq-row-title {
+            font-size: 13.5px;
+            font-weight: 700;
+        }
+        .eq-row-value {
+            font-size: 12px;
+            font-weight: 700;
+            font-feature-settings: "tnum";
+            color: alpha(currentColor, 0.68);
+        }
+        .eq-param-row {
+            padding: 6px 10px;
+            border-radius: 10px;
+            background-color: alpha(currentColor, 0.03);
+            border: 1px solid alpha(currentColor, 0.06);
+        }
+        .eq-col-header {
+            font-size: 10.5px;
+            font-weight: 800;
+            letter-spacing: 0.4px;
+            color: alpha(currentColor, 0.52);
+        }
+        .eq-num-box {
+            background-color: alpha(currentColor, 0.055);
+            border: 1px solid alpha(currentColor, 0.10);
+            border-radius: 9px;
+            padding: 1px 2px;
+            transition: border-color 0.18s ease, box-shadow 0.18s ease;
+        }
+        .eq-num-box:focus-within {
+            border-color: alpha(@accent_bg_color, 0.65);
+            box-shadow: 0 0 0 2px alpha(@accent_bg_color, 0.16);
+        }
+        .eq-num-entry {
+            background: transparent;
+            background-color: transparent;
+            border: none;
+            outline: none;
+            box-shadow: none;
+            min-height: 28px;
+            padding: 0 4px;
+            font-weight: 700;
+            font-feature-settings: "tnum";
+        }
+        .eq-num-step-btn {
+            min-width: 24px;
+            min-height: 24px;
+            padding: 0;
+            border-radius: 7px;
+            color: alpha(currentColor, 0.68);
+        }
+        .eq-num-step-btn:hover {
+            background-color: alpha(currentColor, 0.10);
+            color: currentColor;
+        }
+        .eq-bottom-bar {
+            padding: 12px 20px;
+            background-color: alpha(@window_bg_color, 0.72);
+            border-top: 1px solid alpha(currentColor, 0.09);
+        }
+        .eq-save-primary-btn {
+            border-radius: 9999px;
+            padding: 6px 18px;
+            font-size: 13px;
+            font-weight: 800;
+            background-color: @accent_bg_color;
+            color: @accent_on_color;
+            border: none;
+            box-shadow: 0 4px 14px @accent_shadow_30;
+            transition: background-color 0.18s ease, transform 0.18s ease;
+        }
+        .eq-save-primary-btn image,
+        .eq-save-primary-btn label {
+            color: @accent_on_color;
+        }
+        .eq-save-primary-btn:hover {
+            background-color: @accent_hover_color;
+            transform: scale(1.03);
         }
         .eq-chip-btn {
             border-radius: 9999px;
@@ -802,8 +953,8 @@ APP_CSS_TEMPLATE = """
 
         /* ── Right-hand Full-Height Lyrics Side Panel ───────────────────── */
         .lyrics-side-panel {
-            min-width: 330px;
-            background-color: alpha(@window_bg_color, 0.52);
+            min-width: 360px;
+            background-color: alpha(@window_bg_color, 0.56);
             border-left: 1px solid alpha(currentColor, 0.09);
         }
         .lyrics-panel-header {
@@ -815,34 +966,36 @@ APP_CSS_TEMPLATE = """
             font-weight: 700;
             padding: 2px 8px;
             border-radius: 9999px;
-            background-color: alpha(@accent_bg_color, 0.16);
-            color: @accent_bg_color;
+            background-color: rgba(255, 255, 255, 0.12);
+            color: #ffffff;
         }
         .lyrics-side-panel flowboxchild {
-            padding: 6px 10px;
+            padding: 7px 12px;
             border-radius: 10px;
             transition: background-color 0.18s ease;
         }
         .lyrics-side-panel flowboxchild:hover {
-            background-color: alpha(currentColor, 0.06);
+            background-color: rgba(255, 255, 255, 0.07);
         }
         .lyrics-line {
-            font-size: 15px;
-            padding: 3px 2px;
+            font-size: 18px;
+            color: #ffffff;
+            padding: 4px 2px;
             transition: color 0.2s ease, opacity 0.2s ease;
         }
         .lyrics-line-inactive {
-            font-weight: 500;
-            opacity: 0.44;
+            font-weight: 600;
+            color: rgba(255, 255, 255, 0.48);
+            opacity: 1.0;
         }
         .lyrics-line-inactive:hover {
-            opacity: 0.85;
+            color: rgba(255, 255, 255, 0.86);
         }
         .lyrics-line-active {
-            font-size: 17.5px;
+            font-size: 22px;
             font-weight: 800;
-            color: @accent_bg_color;
-            text-shadow: 0 2px 14px @accent_shadow_30;
+            color: #ffffff;
+            text-shadow: 0 2px 16px rgba(255, 255, 255, 0.30);
             opacity: 1.0;
         }
 """

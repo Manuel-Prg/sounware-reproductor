@@ -13,31 +13,42 @@ from soundwave.core.rust_bridge import (
 )
 
 # ──────────────────────────────────────────────────────────────────
-# Frecuencias estándar ISO por número de bandas
+# Frecuencias estándar ISO por número de bandas (incluye 31 bandas 1/3 octava)
 # ──────────────────────────────────────────────────────────────────
 
+BANDS_31 = [
+    ("20",     20.0),  ("25",     25.0),  ("31.5",   31.5),  ("40",     40.0),
+    ("50",     50.0),  ("63",     63.0),  ("80",     80.0),  ("100",   100.0),
+    ("125",   125.0),  ("160",   160.0),  ("200",   200.0),  ("250",   250.0),
+    ("315",   315.0),  ("400",   400.0),  ("500",   500.0),  ("630",   630.0),
+    ("800",   800.0),  ("1k",   1000.0),  ("1.25k", 1250.0), ("1.6k",  1600.0),
+    ("2k",   2000.0),  ("2.5k", 2500.0),  ("3.15k", 3150.0), ("4k",    4000.0),
+    ("5k",   5000.0),  ("6.3k", 6300.0),  ("8k",    8000.0), ("10k",  10000.0),
+    ("12.5k", 12500.0), ("16k", 16000.0), ("20k",  20000.0),
+]
+
 BANDS_15 = [
-    ("25 Hz",    25),   ("40 Hz",    40),   ("63 Hz",    63),
-    ("100 Hz",  100),   ("160 Hz",  160),   ("250 Hz",  250),
-    ("400 Hz",  400),   ("630 Hz",  630),   ("1 kHz",  1000),
-    ("1.6 kHz", 1600),  ("2.5 kHz", 2500),  ("4 kHz",  4000),
-    ("6.3 kHz", 6300),  ("10 kHz", 10000),  ("16 kHz", 16000),
+    ("25",    25),   ("40",    40),   ("63",    63),
+    ("100",  100),   ("160",  160),   ("250",  250),
+    ("400",  400),   ("630",  630),   ("1k",  1000),
+    ("1.6k", 1600),  ("2.5k", 2500),  ("4k",  4000),
+    ("6.3k", 6300),  ("10k", 10000),  ("16k", 16000),
 ]
 
 BANDS_10 = [
-    ("31 Hz",    31),   ("63 Hz",    63),   ("125 Hz",  125),
-    ("250 Hz",  250),   ("500 Hz",  500),   ("1 kHz",  1000),
-    ("2 kHz",  2000),   ("4 kHz",  4000),   ("8 kHz",  8000),
-    ("16 kHz", 16000),
+    ("31",    31),   ("63",    63),   ("125",  125),
+    ("250",  250),   ("500",  500),   ("1k",  1000),
+    ("2k",  2000),   ("4k",  4000),   ("8k",  8000),
+    ("16k", 16000),
 ]
 
 BANDS_5 = [
-    ("63 Hz",    63),   ("250 Hz",  250),   ("1 kHz",  1000),
-    ("4 kHz",  4000),   ("16 kHz", 16000),
+    ("63",    63),   ("250",  250),   ("1k",  1000),
+    ("4k",  4000),   ("16k", 16000),
 ]
 
 BANDS_3 = [
-    ("250 Hz",  250),   ("1 kHz",  1000),   ("4 kHz",  4000),
+    ("250",  250),   ("1k",  1000),   ("4k",  4000),
 ]
 
 # Map n_bands → frequency table
@@ -46,9 +57,19 @@ BANDS_BY_MODE: dict[int, list[tuple[str, float]]] = {
     5:  BANDS_5,
     10: BANDS_10,
     15: BANDS_15,
+    31: BANDS_31,
 }
 
-BAND_MODES = [3, 5, 10, 15]
+BAND_MODES = [3, 5, 10, 15, 31]
+UI_BAND_MODES = [5, 10, 15, 31]
+
+DEFAULT_PARAMETRIC_BANDS: list[dict] = [
+    {"enabled": True, "kind": "LSC", "freq": 80.0,   "gain": 0.0, "q": 0.71},
+    {"enabled": True, "kind": "PK",  "freq": 250.0,  "gain": 0.0, "q": 1.20},
+    {"enabled": True, "kind": "PK",  "freq": 1000.0, "gain": 0.0, "q": 1.40},
+    {"enabled": True, "kind": "PK",  "freq": 3500.0, "gain": 0.0, "q": 1.60},
+    {"enabled": True, "kind": "HSC", "freq": 9500.0, "gain": 0.0, "q": 0.71},
+]
 
 # Default (legacy) 10-band alias for engine compatibility
 BAND_FREQUENCIES = BANDS_10
@@ -138,18 +159,40 @@ def get_user_presets() -> dict[str, list[float]]:
 
 
 def save_user_preset(name: str, gains: list[float]) -> None:
-    from soundwave.library.config.config import load_settings, save_setting
+    from soundwave.library.config.config import save_setting
     presets = get_user_presets()
     presets[name] = [round(clamp_gain(g), 2) for g in gains]
     save_setting("custom_equalizer_presets", presets)
 
 
+def get_full_user_presets() -> dict[str, dict]:
+    from soundwave.library.config.config import load_settings
+    settings = load_settings()
+    return dict(settings.get("custom_equalizer_profiles", {}))
+
+
+def save_full_eq_preset(name: str, profile: dict) -> None:
+    """Guarda un perfil completo de ecualización (Gráfico o Paramétrico + Preamp + Tono)."""
+    from soundwave.library.config.config import save_setting
+    profiles = get_full_user_presets()
+    profiles[name] = dict(profile)
+    save_setting("custom_equalizer_profiles", profiles)
+    # Mantener sincronizado custom_equalizer_presets para compatibilidad
+    bands = profile.get("bands")
+    if isinstance(bands, list) and bands:
+        save_user_preset(name, bands)
+
+
 def delete_user_preset(name: str) -> None:
-    from soundwave.library.config.config import load_settings, save_setting
+    from soundwave.library.config.config import save_setting
     presets = get_user_presets()
     if name in presets:
         del presets[name]
         save_setting("custom_equalizer_presets", presets)
+    profiles = get_full_user_presets()
+    if name in profiles:
+        del profiles[name]
+        save_setting("custom_equalizer_profiles", profiles)
 
 
 def gains_for_engine(ui_bands: list[float], n_bands: int) -> list[float]:

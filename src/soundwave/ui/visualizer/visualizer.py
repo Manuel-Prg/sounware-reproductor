@@ -14,8 +14,9 @@ from typing import Optional, Callable
 from pathlib import Path
 
 from soundwave.library.database.database import Song
+from soundwave.library.config.config import load_settings
 from soundwave.library.metadata.album_art import get_art_path
-from soundwave.library.metadata.color_extract import get_theme_colors_from_art
+from soundwave.ui.components.audio_badge import AudioFormatBadge
 from soundwave.ui.components.utils import hex_to_rgb, draw_rounded_rect, clear_container
 from soundwave.ui.visualizer.visualizer_styles import load_visualizer_css
 from soundwave.ui.visualizer.visualizer_discography import VisualizerDiscographyMixin, extract_main_artist
@@ -40,6 +41,7 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
         self.db = db
         self._player = player
         self._play_song_cbs: list[PlaySongCallback] = []
+        self._close_cbs: list[Callable[[], None]] = []
         self._current_artist: str = ""
 
         self._current_values = [0.0] * 64
@@ -49,11 +51,19 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
         self._show_discography = False
         self._visualizer_mode = 0  # 0: Bars, 1: Wave, 2: Blocks, 3: Radial
 
-        self._bg_color = (0.05, 0.05, 0.05)
-        self._accent_color = (0.11, 0.73, 0.33)
-        self._fg_color = (0.8, 0.8, 0.8)
+        self._bg_color = (0.05, 0.05, 0.06)
+        self._accent_color = hex_to_rgb(load_settings().get("accent_color", "#1DB954"))
+        self._fg_color = (0.92, 0.93, 0.95)
 
         self._setup_ui()
+
+    def apply_accent_color(self, accent_hex: Optional[str] = None):
+        if not accent_hex:
+            accent_hex = load_settings().get("accent_color", "#1DB954")
+        self._accent_color = hex_to_rgb(accent_hex)
+        self._update_theme_colors()
+        if getattr(self, "_drawing_area", None) is not None and self._drawing_area.get_mapped():
+            self._drawing_area.queue_draw()
 
     def _setup_ui(self):
         self._dynamic_css_provider = Gtk.CssProvider()
@@ -205,20 +215,28 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
         self._artist_label.add_controller(gesture)
         labels_box.append(self._artist_label)
 
-        self._audio_info_label = Gtk.Label(label="")
-        self._audio_info_label.set_halign(Gtk.Align.CENTER)
-        self._audio_info_label.add_css_class("visualizer-audio-info")
-        self._audio_info_label.set_visible(False)
-        self._audio_info_label.connect(
-            "notify::label",
-            lambda lbl, _pspec: lbl.set_visible(bool(lbl.get_text().strip())),
-        )
-        labels_box.append(self._audio_info_label)
+        self._audio_badge = AudioFormatBadge(compact=False)
+        labels_box.append(self._audio_badge)
 
         overlay_box.append(labels_box)
 
         overlay_scroll.set_child(overlay_box)
         self.add_overlay(overlay_scroll)
+
+        # Botón flotante minimalista 'X' para salir del visualizador y volver a la pestaña general
+        exit_pill = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
+        exit_pill.add_css_class("visualizer-exit-pill")
+        exit_pill.set_halign(Gtk.Align.START)
+        exit_pill.set_valign(Gtk.Align.START)
+        exit_pill.set_margin_top(18)
+        exit_pill.set_margin_start(18)
+
+        self._exit_btn = Gtk.Button.new_from_icon_name("window-close-symbolic")
+        self._exit_btn.set_css_classes(["flat", "circular", "visualizer-exit-btn"])
+        self._exit_btn.set_tooltip_text("Cerrar (Esc)")
+        self._exit_btn.connect("clicked", lambda _b: self._emit_close())
+        exit_pill.append(self._exit_btn)
+        self.add_overlay(exit_pill)
 
         # Floating in-window Glassmorphic Modal Overlay for Artist Discography
         self._discography_revealer = Gtk.Revealer()
@@ -267,18 +285,25 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
 
         css_parts.append(f"""
         .visualizer-art {{
-            box-shadow: 0 20px 48px rgba(0, 0, 0, 0.58), 0 0 40px rgba({ri}, {gi}, {bi}, 0.22);
+            box-shadow: 0 20px 48px rgba(0, 0, 0, 0.58), 0 0 40px rgba({ri}, {gi}, {bi}, 0.18);
         }}
-        .discography-song-title-current,
-        .discography-song-duration-current,
+        .discography-song-title-current {{
+            color: #ffffff;
+            font-weight: 800;
+        }}
+        .discography-song-duration-current {{
+            color: rgba(255, 255, 255, 0.86);
+            font-weight: 700;
+        }}
         .discography-song-icon-current {{
             color: rgb({ri}, {gi}, {bi});
         }}
         .discography-song-row-current {{
-            background-color: rgba({ri}, {gi}, {bi}, 0.12);
+            background-color: rgba({ri}, {gi}, {bi}, 0.16);
+            box-shadow: inset 3px 0 0 rgb({ri}, {gi}, {bi});
         }}
         .discography-song-row-current:hover {{
-            background-color: rgba({ri}, {gi}, {bi}, 0.18);
+            background-color: rgba({ri}, {gi}, {bi}, 0.22);
         }}
         """)
 
@@ -318,7 +343,7 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
                 css_parts.append(f"""
                 .visualizer-bar-{i} {{
                     background-color: rgb({bri}, {bgi}, {bbi});
-                    border-radius: 3px;
+                    border-radius: 0;
                 }}
                 """)
                 
@@ -407,26 +432,21 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
         if not song:
             self._title_label.set_text("Sin reproducción")
             self._artist_label.set_text("")
-            self._audio_info_label.set_text("")
+            self._audio_badge.clear()
             self._art_picture.set_paintable(None)
             self._bg_picture.set_paintable(None)
             self._art_picture.set_visible(False)
             self._bg_picture.set_visible(False)
-            self._bg_color = (0.05, 0.05, 0.05)
-            self._accent_color = (0.11, 0.73, 0.33)
-            self._fg_color = (0.8, 0.8, 0.8)
             self._current_artist = ""
             if self._show_discography:
                 self._close_discography()
-            self._update_theme_colors()
+            self.apply_accent_color()
             return
 
         self._title_label.set_text(song.display_title)
         self._artist_label.set_text(song.display_artist)
         self._current_artist = song.display_artist
-        
-        self._audio_info_label.set_text("Cargando...")
-        self._trigger_audio_info_extraction(song)
+        self._audio_badge.update_from_song(song)
 
         art_path = get_art_path(song.id, self.db) if song.id is not None else None
         if art_path and art_path.exists():
@@ -435,10 +455,6 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
                 self._bg_picture.set_filename(str(art_path))
                 self._art_picture.set_visible(True)
                 self._bg_picture.set_visible(True)
-                bg_hex, accent_hex, fg_hex = get_theme_colors_from_art(art_path)
-                self._bg_color = hex_to_rgb(bg_hex)
-                self._accent_color = hex_to_rgb(accent_hex)
-                self._fg_color = hex_to_rgb(fg_hex)
             except Exception:
                 self._art_picture.set_paintable(None)
                 self._bg_picture.set_paintable(None)
@@ -449,65 +465,13 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
             self._bg_picture.set_paintable(None)
             self._art_picture.set_visible(False)
             self._bg_picture.set_visible(False)
-            self._bg_color = (0.05, 0.05, 0.05)
-            self._accent_color = (0.11, 0.73, 0.33)
-            self._fg_color = (0.8, 0.8, 0.8)
 
-        self._update_theme_colors()
+        self.apply_accent_color()
         if self._drawing_area:
             self._drawing_area.queue_draw()
 
         if self._show_discography:
             self._populate_discography()
-
-    def _trigger_audio_info_extraction(self, song: Song):
-        def run_extraction():
-            from mutagen import File as MutagenFile
-            try:
-                mfile = MutagenFile(song.filepath)
-                if mfile is None:
-                    GLib.idle_add(self._audio_info_label.set_text, "")
-                    return
-                
-                ext = Path(song.filepath).suffix.lower().replace(".", "")
-                codec = ext.upper()
-                
-                bitrate_val = getattr(mfile.info, "bitrate", 0) or 0
-                if bitrate_val <= 0 and song.duration > 0 and song.file_size > 0:
-                    bitrate_val = int((song.file_size * 8) / song.duration)
-                
-                bitrate_str = ""
-                if bitrate_val > 0:
-                    kbps = int(bitrate_val / 1000)
-                    bitrate_str = f"{kbps} kbps"
-                
-                sr_str = ""
-                if hasattr(mfile.info, "sample_rate") and mfile.info.sample_rate:
-                    khz = mfile.info.sample_rate / 1000.0
-                    if khz.is_integer():
-                        sr_str = f"{int(khz)} kHz"
-                    else:
-                        sr_str = f"{khz:.1f} kHz"
-                        
-                bits_str = ""
-                if hasattr(mfile.info, "bits_per_sample") and mfile.info.bits_per_sample:
-                    bits_str = f"{mfile.info.bits_per_sample} bit"
-                    
-                parts = [codec]
-                if bits_str:
-                    parts.append(bits_str)
-                if sr_str:
-                    parts.append(sr_str)
-                if bitrate_str:
-                    parts.append(bitrate_str)
-                    
-                info_text = "  ·  ".join(parts)
-                GLib.idle_add(self._audio_info_label.set_text, info_text)
-            except Exception as e:
-                print(f"Error reading audio format in visualizer: {e}")
-                GLib.idle_add(self._audio_info_label.set_text, "")
-
-        threading.Thread(target=run_extraction, daemon=True).start()
 
     def _on_bg_clicked(self, gesture, n_press, x, y):
         if CAIRO_SUPPORTED:
@@ -518,8 +482,10 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
             self._update_fallback_bars()
 
     def _draw_callback(self, area, cr, width, height, user_data):
-        if width <= 0 or height <= 0:
+        if not area.get_mapped() or width < 4 or height < 4:
             return
+        cr.rectangle(0.0, 0.0, float(width), float(height))
+        cr.clip()
         # Extract colors
         bg_r, bg_g, bg_b = self._bg_color
         ac_r, ac_g, ac_b = self._accent_color
@@ -610,9 +576,10 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
                 changed = True
             self._current_values[i] = new_val
 
-        if changed or self._show_discography:
+        if changed:
             if self._drawing_area:
-                self._drawing_area.queue_draw()
+                if self._drawing_area.get_mapped():
+                    self._drawing_area.queue_draw()
             else:
                 self._update_fallback_bars()
         return True
@@ -639,3 +606,10 @@ class VisualizerView(Gtk.Overlay, VisualizerDiscographyMixin):
 
     def connect_play_song(self, cb: PlaySongCallback):
         self._play_song_cbs.append(cb)
+
+    def connect_close(self, cb: Callable[[], None]):
+        self._close_cbs.append(cb)
+
+    def _emit_close(self):
+        for cb in self._close_cbs:
+            cb()

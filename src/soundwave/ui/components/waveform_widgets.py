@@ -77,8 +77,12 @@ class WaveformDrawingArea(Gtk.DrawingArea):
         self.queue_draw()
 
     def set_progress(self, progress: float):
-        self._progress = max(0.0, min(1.0, progress))
-        self.queue_draw()
+        clamped = max(0.0, min(1.0, progress))
+        if abs(clamped - self._progress) < 0.0004:
+            return
+        self._progress = clamped
+        if self.get_mapped():
+            self.queue_draw()
 
     def set_accent_color(self, r: float, g: float, b: float):
         self._accent_color = (r, g, b)
@@ -141,16 +145,13 @@ class WaveformDrawingArea(Gtk.DrawingArea):
         self.queue_draw()
 
     def _draw_callback(self, area, cr, width, height, user_data):
-        if width < 4 or height < 4:
+        if not area.get_mapped() or width < 4 or height < 4:
             return
 
-        # Clear Cairo surface to prevent transparent frame accumulation white artifacts
-        cr.set_operator(cairo.OPERATOR_CLEAR)
-        cr.paint()
-        cr.set_operator(cairo.OPERATOR_OVER)
-
-        w = max(1.0, float(width))
-        h = max(1.0, float(height))
+        w = float(width)
+        h = float(height)
+        cr.rectangle(0.0, 0.0, w, h)
+        cr.clip()
 
         if not self._sensitive:
             cr.set_source_rgba(0.6, 0.6, 0.65, 0.18)
@@ -190,7 +191,9 @@ class WaveformDrawingArea(Gtk.DrawingArea):
             bar_h = max(3.5, val * max_h)
 
             x = i * (bar_width + spacing)
-            y = max(0.0, (height - bar_h) / 2.0)
+            if x + bar_width > w:
+                break
+            y = max(0.0, (h - bar_h) / 2.0)
 
             if not math.isfinite(x) or not math.isfinite(y) or not math.isfinite(bar_width) or not math.isfinite(bar_h) or bar_width <= 0.0 or bar_h <= 0.0:
                 continue

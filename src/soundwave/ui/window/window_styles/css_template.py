@@ -135,10 +135,12 @@ APP_CSS_TEMPLATE = """
         .sidebar-row:selected {
             background-color: alpha(@accent_bg_color, 0.16);
             box-shadow: inset 3px 0 0 @accent_bg_color;
-            color: @accent_bg_color;
+            color: @window_fg_color;
             font-weight: 700;
         }
-        .sidebar-row:selected label,
+        .sidebar-row:selected label {
+            color: @window_fg_color;
+        }
         .sidebar-row:selected image {
             color: @accent_bg_color;
         }
@@ -152,8 +154,8 @@ APP_CSS_TEMPLATE = """
             color: alpha(currentColor, 0.70);
         }
         .sidebar-row:selected .sidebar-badge {
-            background-color: alpha(@accent_bg_color, 0.22);
-            color: @accent_bg_color;
+            background-color: alpha(@accent_bg_color, 0.24);
+            color: @window_fg_color;
         }
 
         /* ── Bottom Frosted PlayerBar Dock ──────────────────────────────── */
@@ -179,6 +181,8 @@ APP_CSS_TEMPLATE = """
             background: transparent;
         }
         .player-bar-art {
+            min-width: 52px;
+            min-height: 52px;
             border-radius: 10px;
             box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
             background-color: alpha(currentColor, 0.08);
@@ -525,8 +529,9 @@ APP_CSS_TEMPLATE = """
         row:selected,
         actionrow:selected,
         .song-row:selected {
-            background-color: alpha(@accent_bg_color, 0.20);
-            color: @accent_bg_color;
+            background-color: alpha(@accent_bg_color, 0.16);
+            box-shadow: inset 3px 0 0 @accent_bg_color;
+            color: @window_fg_color;
         }
 
         listitem:selected label,
@@ -535,7 +540,7 @@ APP_CSS_TEMPLATE = """
         row:selected label,
         actionrow:selected label,
         .song-row:selected label {
-            color: @accent_bg_color;
+            color: @window_fg_color;
             font-weight: 700;
         }
 
@@ -551,7 +556,8 @@ APP_CSS_TEMPLATE = """
         actionrow:selected .dim-label,
         .song-row:selected .subtitle,
         .song-row:selected .dim-label {
-            color: alpha(@accent_bg_color, 0.85);
+            color: alpha(@window_fg_color, 0.78);
+            font-weight: 500;
         }
 
         .now-playing-row {
@@ -596,13 +602,13 @@ APP_CSS_TEMPLATE = """
             outline: none;
         }
         scale.horizontal trough {
-            min-height: 4px;
-            border-radius: 2px;
+            min-height: 6px;
+            border-radius: 3px;
             background-color: alpha(currentColor, 0.14);
         }
         scale.horizontal highlight {
-            min-height: 4px;
-            border-radius: 2px;
+            min-height: 6px;
+            border-radius: 0;
         }
         scale.horizontal slider {
             min-height: 14px;
@@ -610,13 +616,13 @@ APP_CSS_TEMPLATE = """
             border-radius: 50%;
         }
         scale.vertical trough {
-            min-width: 4px;
-            border-radius: 2px;
+            min-width: 6px;
+            border-radius: 3px;
             background-color: alpha(currentColor, 0.14);
         }
         scale.vertical highlight {
-            min-width: 4px;
-            border-radius: 2px;
+            min-width: 6px;
+            border-radius: 0;
         }
         scale.vertical slider {
             min-height: 14px;
@@ -624,17 +630,26 @@ APP_CSS_TEMPLATE = """
             border-radius: 50%;
         }
 
+        progressbar trough {
+            min-height: 6px;
+            border-radius: 3px;
+        }
+        progressbar progress {
+            min-height: 6px;
+            border-radius: 0;
+        }
+
         .equalizer-slider trough {
-            min-width: 4px;
-            border-radius: 2px;
+            min-width: 6px;
+            border-radius: 3px;
             background-color: alpha(currentColor, 0.14);
             border: none;
             box-shadow: none;
             outline: none;
         }
         .equalizer-slider highlight {
-            min-width: 4px;
-            border-radius: 2px;
+            min-width: 6px;
+            border-radius: 0;
             background-color: @accent_bg_color;
             border: none;
             box-shadow: none;
@@ -950,52 +965,106 @@ APP_CSS_TEMPLATE = """
             margin-top: 2px;
             margin-bottom: 2px;
         }
+        .audio-quality-inline {
+            border-radius: 9999px;
+            padding: 3px 10px;
+            background-color: alpha(currentColor, 0.065);
+            border: 1px solid alpha(currentColor, 0.10);
+        }
+        .audio-quality-inline .audio-quality-label {
+            font-size: 11px;
+            font-weight: 700;
+            letter-spacing: 0.2px;
+            font-feature-settings: "tnum";
+            color: alpha(currentColor, 0.78);
+        }
 
-        /* ── Right-hand Full-Height Lyrics Side Panel ───────────────────── */
+        /* ── Right-hand Editorial Blurred Lyrics Side Panel ─────────────── */
         .lyrics-side-panel {
-            min-width: 360px;
-            background-color: alpha(@window_bg_color, 0.56);
-            border-left: 1px solid alpha(currentColor, 0.09);
+            min-width: 390px;
+            background-color: rgba(18, 18, 22, 0.88);
+            border-left: 1px solid rgba(255, 255, 255, 0.07);
         }
         .lyrics-panel-header {
-            padding: 10px 12px 8px 16px;
-            border-bottom: 1px solid alpha(currentColor, 0.07);
+            padding: 10px 14px 4px 24px;
         }
         .lyrics-badge {
-            font-size: 10px;
+            font-size: 10.5px;
             font-weight: 700;
-            padding: 2px 8px;
+            letter-spacing: 0.3px;
+            padding: 2px 9px;
             border-radius: 9999px;
-            background-color: rgba(255, 255, 255, 0.12);
+            background-color: rgba(255, 255, 255, 0.10);
+            color: rgba(255, 255, 255, 0.72);
+        }
+        .lyrics-icon-btn {
+            color: rgba(255, 255, 255, 0.68);
+        }
+        .lyrics-icon-btn:hover {
             color: #ffffff;
+            background-color: rgba(255, 255, 255, 0.10);
+        }
+        .lyrics-floating-btn {
+            min-width: 40px;
+            min-height: 40px;
+            padding: 0;
+            border-radius: 9999px;
+            background-color: rgba(255, 255, 255, 0.11);
+            border: 1px solid rgba(255, 255, 255, 0.16);
+            color: rgba(255, 255, 255, 0.88);
+            box-shadow: 0 6px 18px rgba(0, 0, 0, 0.36);
+            transition: background-color 0.18s ease, transform 0.18s ease;
+        }
+        .lyrics-floating-btn:hover {
+            background-color: rgba(255, 255, 255, 0.20);
+            color: #ffffff;
+            transform: scale(1.06);
+        }
+        .lyrics-placeholder {
+            font-size: 15px;
+            font-weight: 700;
+            color: rgba(255, 255, 255, 0.46);
         }
         .lyrics-side-panel flowboxchild {
-            padding: 7px 12px;
-            border-radius: 10px;
-            transition: background-color 0.18s ease;
+            padding: 4px 6px;
+            border-radius: 12px;
+            background: transparent;
         }
         .lyrics-side-panel flowboxchild:hover {
-            background-color: rgba(255, 255, 255, 0.07);
+            background-color: rgba(255, 255, 255, 0.04);
         }
         .lyrics-line {
-            font-size: 18px;
+            font-size: 25px;
+            font-weight: 800;
+            letter-spacing: -0.4px;
             color: #ffffff;
-            padding: 4px 2px;
-            transition: color 0.2s ease, opacity 0.2s ease;
-        }
-        .lyrics-line-inactive {
-            font-weight: 600;
-            color: rgba(255, 255, 255, 0.48);
-            opacity: 1.0;
-        }
-        .lyrics-line-inactive:hover {
-            color: rgba(255, 255, 255, 0.86);
+            padding: 2px 2px;
+            transition: color 0.24s ease, opacity 0.24s ease;
         }
         .lyrics-line-active {
-            font-size: 22px;
+            font-size: 27px;
             font-weight: 800;
             color: #ffffff;
-            text-shadow: 0 2px 16px rgba(255, 255, 255, 0.30);
+            filter: none;
             opacity: 1.0;
+        }
+        .lyrics-line-near {
+            color: rgba(255, 255, 255, 0.42);
+            filter: blur(1.4px);
+        }
+        .lyrics-line-inactive {
+            color: rgba(255, 255, 255, 0.28);
+            filter: blur(2.4px);
+        }
+        .lyrics-line-near:hover,
+        .lyrics-line-inactive:hover {
+            color: rgba(255, 255, 255, 0.90);
+            filter: none;
+        }
+        .lyrics-line-static {
+            font-size: 21px;
+            font-weight: 700;
+            color: rgba(255, 255, 255, 0.88);
+            filter: none;
         }
 """

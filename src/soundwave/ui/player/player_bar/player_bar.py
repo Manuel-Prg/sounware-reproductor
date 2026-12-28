@@ -11,6 +11,7 @@ import threading
 from soundwave.player.engine import Player, PlayerState, RepeatMode, PlaybackPosition
 from soundwave.library.database.database import Song, Database
 from soundwave.ui.components.utils import hex_to_rgb, format_time
+from soundwave.ui.components.audio_badge import AudioFormatBadge
 from soundwave.ui.components.waveform_widgets import WaveformProgressBar, CAIRO_SUPPORTED
 
 
@@ -39,6 +40,7 @@ class PlayerBar(Gtk.Overlay):
         self.set_valign(Gtk.Align.END)
 
         self._build_ui()
+        self.apply_accent_color()
         self._update_shuffle_ui()
         self._update_repeat_icon(self._player.get_repeat_mode())
 
@@ -133,6 +135,9 @@ class PlayerBar(Gtk.Overlay):
         self._fav_btn.set_tooltip_text("Añadir a favoritos")
         self._fav_btn.connect("clicked", self._on_fav_clicked)
         left_box.append(self._fav_btn)
+
+        self._format_badge = AudioFormatBadge(compact=True)
+        left_box.append(self._format_badge)
 
         self._bar_box.set_start_widget(left_box)
 
@@ -229,7 +234,7 @@ class PlayerBar(Gtk.Overlay):
         right_box.append(self._shuffle_button)
 
         # Lyrics button
-        self._lyrics_button = Gtk.Button.new_from_icon_name("audio-input-microphone-symbolic")
+        self._lyrics_button = Gtk.Button.new_from_icon_name("lyrics-quote-symbolic")
         self._lyrics_button.set_css_classes(["flat", "circular"])
         self._lyrics_button.set_valign(Gtk.Align.CENTER)
         self._lyrics_button.connect("clicked", lambda b: self._emit_toggle_lyrics())
@@ -328,11 +333,13 @@ class PlayerBar(Gtk.Overlay):
             self._fav_btn.set_css_classes(["flat", "circular", "song-fav-inactive"])
             self._progress_scale.set_sensitive(False)
             self._progress_scale.set_waveform([])
+            self._format_badge.clear()
             return
 
         self._title_label.set_text(song.title or Path(song.filepath).stem)
         self._artist_label.set_text(song.artist or "Artista desconocido")
         self._progress_scale.set_sensitive(True)
+        self._format_badge.update_from_song(song)
 
         if self._db and song.id:
             db_song = self._db.get_song(song.id)
@@ -422,8 +429,12 @@ class PlayerBar(Gtk.Overlay):
         if pos.duration_ns > 0:
             pct = float(pos.position_ns) / float(pos.duration_ns)
             self._progress_scale.set_progress(pct)
-            self._time_label.set_text(format_time(pos.position_ns))
-            self._duration_label.set_text(format_time(pos.duration_ns))
+            t_txt = format_time(pos.position_ns)
+            d_txt = format_time(pos.duration_ns)
+            if self._time_label.get_text() != t_txt:
+                self._time_label.set_text(t_txt)
+            if self._duration_label.get_text() != d_txt:
+                self._duration_label.set_text(d_txt)
 
     def _on_waveform_seek(self, progress: float):
         pos = self._player.get_position()
@@ -492,17 +503,18 @@ class PlayerBar(Gtk.Overlay):
             self._repeat_button.set_css_classes(["flat", "circular", "player-btn-active"])
             self._repeat_button.set_tooltip_text("Repetir canción actual")
 
-    def _update_bar_theme_colors(self, art_path: str):
-        def extract():
-            from soundwave.library.metadata.color_extract import get_theme_colors_from_art
-            colors = get_theme_colors_from_art(art_path)
-            if colors and "accent" in colors:
-                r, g, b = hex_to_rgb(colors["accent"])
-                GLib.idle_add(self._progress_scale.set_accent_color, r, g, b)
-        threading.Thread(target=extract, daemon=True).start()
+    def apply_accent_color(self, accent_hex: Optional[str] = None):
+        if not accent_hex:
+            from soundwave.library.config.config import load_settings
+            accent_hex = load_settings().get("accent_color", "#1DB954")
+        r, g, b = hex_to_rgb(accent_hex)
+        self._progress_scale.set_accent_color(r, g, b)
+
+    def _update_bar_theme_colors(self, _art_path: str = ""):
+        self.apply_accent_color()
 
     def _reset_bar_theme_colors(self):
-        self._progress_scale.reset_colors()
+        self.apply_accent_color()
 
     def set_lastfm(self, lastfm):
         self._lastfm = lastfm

@@ -106,8 +106,8 @@ def load_base_css(display):
         transform: scale(1.08);
     }
     .mini-player-scale trough {
-        min-height: 4px;
-        border-radius: 2px;
+        min-height: 6px;
+        border-radius: 3px;
         background-color: alpha(currentColor, 0.15);
         transition: background-color 0.6s ease;
         border: none;
@@ -115,8 +115,8 @@ def load_base_css(display):
         box-shadow: none;
     }
     .mini-player-scale highlight {
-        min-height: 4px;
-        border-radius: 2px;
+        min-height: 6px;
+        border-radius: 0;
         background-color: @accent_bg_color;
         transition: background-color 0.6s ease;
         border: none;
@@ -220,11 +220,6 @@ def update_theme_css(display, theme_provider, bg_hex: str, accent_hex: str, fg_h
     }}
     """
     theme_provider.load_from_string(css)
-    Gtk.StyleContext.add_provider_for_display(
-        display,
-        theme_provider,
-        _MINI_PLAYER_CSS_PRIORITY
-    )
 
 
 def reset_theme(display, theme_provider):
@@ -287,8 +282,3 @@ def reset_theme(display, theme_provider):
     }
     """
     theme_provider.load_from_string(css)
-    Gtk.StyleContext.add_provider_for_display(
-        display,
-        theme_provider,
-        _MINI_PLAYER_CSS_PRIORITY
-    )

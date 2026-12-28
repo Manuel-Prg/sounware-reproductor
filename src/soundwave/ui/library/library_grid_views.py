@@ -144,10 +144,18 @@ class LibraryGridViewsMixin:
             from soundwave.ui.visualizer.visualizer import VisualizerView
             self._visualizer_view = VisualizerView(self.db, self.player)
             self._visualizer_view.connect_play_song(self._on_visualizer_play)
+            self._visualizer_view.connect_close(self._on_visualizer_exit)
             placeholder = self._stack.get_child_by_name("visualizer")
             if placeholder:
                 self._stack.remove(placeholder)
             self._stack.add_named(self._visualizer_view, "visualizer")
+
+    def _on_visualizer_exit(self):
+        if getattr(self, "_exit_visualizer_cbs", None):
+            for cb in self._exit_visualizer_cbs:
+                cb()
+        else:
+            self.show_view("all")
 
     def _on_visualizer_play(self, song: Song, queue: list):
         for cb in self._play_song_cbs:

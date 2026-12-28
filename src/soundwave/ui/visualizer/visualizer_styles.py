@@ -51,16 +51,45 @@ VISUALIZER_CSS = """
             color: #ffffff;
         }
         .visualizer-audio-info {
-            font-size: 8.8pt;
+            font-size: 9pt;
             font-weight: 700;
-            letter-spacing: 0.4px;
+            letter-spacing: 0.3px;
             font-feature-settings: "tnum";
-            color: rgba(255, 255, 255, 0.78);
-            background-color: rgba(255, 255, 255, 0.08);
-            border: 1px solid rgba(255, 255, 255, 0.12);
+            color: rgba(255, 255, 255, 0.86);
+            background-color: rgba(255, 255, 255, 0.09);
+            border: 1px solid rgba(255, 255, 255, 0.14);
             border-radius: 9999px;
-            padding: 3px 12px;
+            padding: 4px 14px;
             margin-top: 6px;
+        }
+
+        /* ── Floating Top-Left Exit Pill ('Cerrar (Esc)') ───────────────── */
+        .visualizer-exit-pill {
+            background-color: rgba(34, 38, 46, 0.62);
+            background-image: linear-gradient(
+                180deg,
+                rgba(255, 255, 255, 0.14) 0%,
+                rgba(255, 255, 255, 0.04) 100%
+            );
+            border: 1px solid rgba(255, 255, 255, 0.24);
+            border-radius: 9999px;
+            padding: 3px;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.38);
+            transition: background-color 0.18s ease, border-color 0.18s ease;
+        }
+        .visualizer-exit-pill:hover {
+            background-color: rgba(48, 54, 64, 0.78);
+            border-color: rgba(255, 255, 255, 0.38);
+        }
+        .visualizer-exit-btn {
+            min-width: 34px;
+            min-height: 34px;
+            padding: 0;
+            border-radius: 9999px;
+            color: #ffffff;
+        }
+        .visualizer-exit-btn:hover {
+            background-color: rgba(255, 255, 255, 0.12);
         }
 
         /* ── Floating Artist Discography Modal Overlay ──────────────────── */

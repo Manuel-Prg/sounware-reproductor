@@ -62,6 +62,7 @@ class LibraryView(
 
         self._play_song_cbs: list[PlaySongCallback] = []
         self._queue_song_cbs: list[QueueSongCallback] = []
+        self._exit_visualizer_cbs: list[Callable[[], None]] = []
         self._current_song_id: Optional[int] = None
         self._all_songs: list[Song] = []
         self._current_view_id: str = "all"
@@ -177,11 +178,15 @@ class LibraryView(
     def connect_queue_song(self, cb: QueueSongCallback):
         self._queue_song_cbs.append(cb)
 
+    def connect_exit_visualizer(self, cb: Callable[[], None]):
+        self._exit_visualizer_cbs.append(cb)
+
     def show_view(self, view_id: str):
         if self._visualizer_view and view_id != "visualizer":
             self._visualizer_view.on_hide()
 
         self._current_view_id = view_id
+        self._header.set_visible(view_id != "visualizer")
         self._back_btn.set_visible(False)
         self._create_playlist_btn.set_visible(view_id == "playlists")
         self._sort_btn.set_visible(view_id in {"all", "albums", "playlists", "smart"})

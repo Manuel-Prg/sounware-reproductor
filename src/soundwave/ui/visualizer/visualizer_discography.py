@@ -107,9 +107,13 @@ def _format_total_duration(songs: list[Song]) -> str:
 
 class VisualizerDiscographyMixin:
     def _on_visualizer_key_pressed(self, controller, keyval, keycode, state):
-        if keyval == Gdk.KEY_Escape and getattr(self, "_show_discography", False):
-            self._close_discography()
-            return True
+        if keyval == Gdk.KEY_Escape:
+            if getattr(self, "_show_discography", False):
+                self._close_discography()
+                return True
+            if hasattr(self, "_emit_close"):
+                self._emit_close()
+                return True
         return False
 
     def _close_discography(self):

@@ -1,17 +1,16 @@
 import gi
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
-from gi.repository import Gtk, Gdk
+from gi.repository import Gtk, Gdk, GLib
 
 from pathlib import Path
 from typing import Optional, Callable
 
 from soundwave.player.engine import Player, PlayerState, RepeatMode, PlaybackPosition
 from soundwave.library.database.database import Song
-from soundwave.library.metadata.color_extract import get_theme_colors_from_art
 from soundwave.ui.components.utils import format_time
 
-from soundwave.ui.player.mini_player.styles import load_base_css, update_theme_css, reset_theme
+from soundwave.ui.player.mini_player.styles import load_base_css, reset_theme
 from soundwave.ui.player.mini_player.ui import build_mini_player_ui
 
 RestoreWindowCallback = Callable[[], None]
@@ -30,6 +29,13 @@ class MiniPlayer(Gtk.Window):
         self.add_css_class("mini-player-window")
 
         self._theme_provider = Gtk.CssProvider()
+        display = self.get_display()
+        if display is not None:
+            Gtk.StyleContext.add_provider_for_display(
+                display,
+                self._theme_provider,
+                Gtk.STYLE_PROVIDER_PRIORITY_USER,
+            )
 
         build_mini_player_ui(
             self,
@@ -40,17 +46,24 @@ class MiniPlayer(Gtk.Window):
             on_restore_callback=self._emit_restore
         )
 
-        load_base_css(self.get_display())
-        
-        self._player.connect_state(self._on_state_changed)
-        self._player.connect_song(self._on_song_changed)
-        self._player.connect_position(self._on_position_changed)
+        load_base_css(display)
+        self.connect("notify::visible", self._on_visibility_changed)
+
+        self._player.connect_state(lambda st: GLib.idle_add(self._on_state_changed, st))
+        self._player.connect_song(lambda sg: GLib.idle_add(self._on_song_changed, sg))
+        self._player.connect_position(lambda pos: GLib.idle_add(self._on_position_changed, pos))
 
         # Sync initial UI state from player
         self._on_song_changed(self._player.get_current_song())
         self._on_state_changed(self._player.get_state())
         self._update_repeat_button_ui()
         self._update_shuffle_button_ui()
+
+    def _on_visibility_changed(self, *_args):
+        if self.get_visible():
+            pos = self._player.get_position()
+            if pos is not None:
+                self._apply_position_ui(pos)
 
     def _on_seek(self, scale, scroll, value):
         pos = self._player.get_position()
@@ -77,8 +90,7 @@ class MiniPlayer(Gtk.Window):
                 if hasattr(self, "_bg_picture"):
                     self._bg_picture.set_paintable(texture)
                     self._bg_picture.set_visible(True)
-                bg, accent, fg = get_theme_colors_from_art(art_path)
-                update_theme_css(self.get_display(), self._theme_provider, bg, accent, fg)
+                reset_theme(self.get_display(), self._theme_provider)
             except Exception as e:
                 print(f"Gdk.Texture error in mini_player: {e}")
                 self._art_image.set_paintable(None)
@@ -110,10 +122,19 @@ class MiniPlayer(Gtk.Window):
         self._artist_label.set_label(song.display_artist)
 
     def _on_position_changed(self, pos: PlaybackPosition):
-        self._time_label.set_label(format_time(pos.current))
-        self._duration_label.set_label(format_time(pos.duration))
+        if not self.get_visible():
+            return
+        self._apply_position_ui(pos)
+
+    def _apply_position_ui(self, pos: PlaybackPosition):
+        t_txt = format_time(pos.current)
+        d_txt = format_time(pos.duration)
+        if self._time_label.get_label() != t_txt:
+            self._time_label.set_label(t_txt)
+        if self._duration_label.get_label() != d_txt:
+            self._duration_label.set_label(d_txt)
         if pos.duration > 0:
-            self._progress_scale.set_value((pos.current / pos.duration) * 100)
+            self._progress_scale.set_value((pos.current / pos.duration) * 100.0)
 
     def _on_shuffle_clicked(self, button):
         self._player.toggle_shuffle()

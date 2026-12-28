@@ -74,6 +74,7 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         self._library_view = LibraryView(db, player)
         self._library_view.connect_play_song(self._on_play_song)
         self._library_view.connect_queue_song(self._on_queue_song)
+        self._library_view.connect_exit_visualizer(self.exit_visualizer)
         self._library_view.search_entry.connect("search-changed", self._on_search_changed)
 
         # Lyrics panel on the right side of the main content area (hidden by default)
@@ -150,6 +151,13 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
     def apply_accent_color(self, hex_code: str):
         self._current_accent = hex_code
         self._setup_css(hex_code)
+        if getattr(self, "_accent_css_provider", None) is not None:
+            self._update_accent_css(hex_code)
+        if hasattr(self, "_player_bar") and self._player_bar is not None:
+            self._player_bar.apply_accent_color(hex_code)
+        vis_view = getattr(getattr(self, "_library_view", None), "_visualizer_view", None)
+        if vis_view is not None and hasattr(vis_view, "apply_accent_color"):
+            vis_view.apply_accent_color(hex_code)
 
     def _setup_css(self, accent_hex: Optional[str] = None):
         provider = getattr(self, "_css_provider", None)
@@ -160,20 +168,12 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         provider = getattr(self, "_accent_css_provider", None)
         self._accent_css_provider = update_accent_colors_css(self, provider, accent_hex)
 
-    def _apply_dynamic_theme(self, art_path: Optional[Path]):
-        """Re-tinta el accent de la app según la carátula actual."""
+    def _apply_dynamic_theme(self, _art_path: Optional[Path] = None):
+        """Mantiene siempre el color de acento elegido por el usuario (sin teñir widgets con la carátula)."""
         from soundwave.library.config.config import load_settings
         base_accent = load_settings().get("accent_color", "#1DB954")
-        accent_hex = base_accent
-        if art_path and art_path.exists():
-            try:
-                from soundwave.library.metadata.color_extract import get_theme_colors_from_art
-                _, accent_hex, _ = get_theme_colors_from_art(art_path)
-            except Exception:
-                accent_hex = base_accent
-        if accent_hex != self._current_accent:
-            self._current_accent = accent_hex
-            self._update_accent_css(accent_hex)
+        if base_accent != self._current_accent:
+            self.apply_accent_color(base_accent)
 
     def _build_toolbar_view(self) -> Adw.ToolbarView:
         tv = Adw.ToolbarView()
@@ -302,21 +302,7 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
                 self._start_art_download_for_song(song.id)
 
         if not song and self._current_view == "visualizer":
-            # Switch back to target view (e.g. previous view or "all")
-            target_view = getattr(self, "_previous_view", "all")
-            if target_view == "visualizer":
-                target_view = "all"
-            idx = 0
-            while True:
-                row = self._sidebar_list.get_row_at_index(idx)
-                if not row:
-                    break
-                if getattr(row, "_view_id", "") == target_view:
-                    if self._sidebar_list.get_mapped():
-                        self._sidebar_list.select_row(row)
-                    self._on_sidebar_row_activated(self._sidebar_list, row)
-                    break
-                idx += 1
+            self.exit_visualizer()
 
     # --- Mini player ---
     def _on_toggle_mini(self):
@@ -348,31 +334,61 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         self._split_view.set_show_sidebar(not shown)
         self._player_bar.set_sidebar_state(not shown)
 
-    def _on_toggle_visualizer(self):
-        if not self.player.get_current_song():
+    def enter_visualizer(self):
+        if not self.player.get_current_song() or self._current_view == "visualizer":
             return
+        self._previous_view = self._current_view if self._current_view != "visualizer" else "all"
+        self._sidebar_before_visualizer = self._split_view.get_show_sidebar()
+        self._split_view.set_show_sidebar(False)
+        self._player_bar.set_sidebar_state(False)
+        self._current_view = "visualizer"
+        self._sidebar_list.select_row(None)
+        self._library_view.show_view("visualizer")
 
+    def exit_visualizer(self):
+        if self._current_view != "visualizer":
+            return
+        restore_sidebar = getattr(self, "_sidebar_before_visualizer", True)
+        self._split_view.set_show_sidebar(restore_sidebar)
+        self._player_bar.set_sidebar_state(restore_sidebar)
+
+        valid_general_tabs = {"all", "albums", "artists", "genres", "smart", "playlists", "queue"}
+        target_view = getattr(self, "_previous_view", "all")
+        if target_view not in valid_general_tabs:
+            target_view = "all"
+
+        idx = 0
+        matched = False
+        while True:
+            row = self._sidebar_list.get_row_at_index(idx)
+            if not row:
+                break
+            if getattr(row, "_view_id", "") == target_view:
+                if self._sidebar_list.get_mapped():
+                    self._sidebar_list.select_row(row)
+                self._on_sidebar_row_activated(self._sidebar_list, row)
+                matched = True
+                break
+            idx += 1
+        if not matched:
+            self._current_view = "all"
+            self._library_view.show_view("all")
+
+    def _on_toggle_visualizer(self):
         if self._current_view == "visualizer":
-            target_view = getattr(self, "_previous_view", "all")
-            if target_view == "visualizer":
-                target_view = "all"
-
-            idx = 0
-            while True:
-                row = self._sidebar_list.get_row_at_index(idx)
-                if not row:
-                    break
-                if getattr(row, "_view_id", "") == target_view:
-                    if self._sidebar_list.get_mapped():
-                        self._sidebar_list.select_row(row)
-                    self._on_sidebar_row_activated(self._sidebar_list, row)
-                    break
-                idx += 1
+            self.exit_visualizer()
         else:
-            self._previous_view = self._current_view
-            self._current_view = "visualizer"
-            self._sidebar_list.select_row(None)
-            self._library_view.show_view("visualizer")
+            self.enter_visualizer()
+
+    def _on_escape_pressed(self):
+        if self._current_view == "visualizer":
+            vis = getattr(self._library_view, "_visualizer_view", None)
+            if vis is not None and getattr(vis, "_show_discography", False):
+                vis._close_discography()
+                return
+            self.exit_visualizer()
+            return
+        self._library_view.search_entry.set_text("")
 
     # --- Navigation from player bar ---
     def _on_navigate_to_album(self):

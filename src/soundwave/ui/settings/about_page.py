@@ -1,267 +1,231 @@
-"""Página 'Acerca de' para los ajustes de Soundwave."""
+"""Página «Acerca de» rediseñada para los ajustes de Soundwave."""
 
+from __future__ import annotations
+
+import webbrowser
 import gi
+
 gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 gi.require_version("GdkPixbuf", "2.0")
-from gi.repository import Gtk, Adw, Gdk, GdkPixbuf, GLib
-from pathlib import Path
-import webbrowser
-from typing import Optional
-
+from gi.repository import Adw, Gdk, GdkPixbuf, Gtk
 
 from soundwave.core.assets import get_icon_path
+from soundwave.core.rust_bridge import is_rust_enabled
+from .styles import ensure_settings_css_loaded
 
 
 class AboutPage(Adw.PreferencesPage):
     def __init__(self, parent_window, settings_dialog):
         super().__init__()
+        ensure_settings_css_loaded()
         self.parent_window = parent_window
         self.settings_dialog = settings_dialog
 
         self.set_title("Acerca de")
         self.set_icon_name("help-about-symbolic")
 
-        # Custom styles for the About Page
-        css_provider = Gtk.CssProvider()
-        css_provider.load_from_string("""
-            .about-header-box {
-                margin-top: 16px;
-                margin-bottom: 8px;
-            }
-            .about-logo-card {
-                background-color: @card_bg_color;
-                border: 1px solid @card_border_color;
-                border-radius: 18px;
-                padding: 16px 28px;
-                box-shadow: 0 4px 16px rgba(0, 0, 0, 0.05);
-            }
-            .about-logo {
-                border-radius: 12px;
-                box-shadow: 0 4px 10px rgba(0, 0, 0, 0.1);
-            }
-            .about-logo-sep {
-                color: @insensitive_fg_color;
-                font-weight: bold;
-                font-size: 20px;
-            }
-            .about-title {
-                margin-top: 12px;
-            }
-            .about-version {
-                margin-bottom: 12px;
-            }
-            .about-description {
-                margin-top: 6px;
-                margin-bottom: 16px;
-            }
-        """)
-        Gtk.StyleContext.add_provider_for_display(
-            Gdk.Display.get_default(),
-            css_provider,
-            Gtk.STYLE_PROVIDER_PRIORITY_APPLICATION
-        )
+        self.add(self._build_hero_group())
+        self.add(self._build_info_group())
+        self.add(self._build_system_group())
 
-        # ── Group 1: Header (No title) ───────────────────────────────────
+        style_manager = Adw.StyleManager.get_default()
+        style_manager.connect("notify::dark", self._on_theme_changed)
+        self.update_theme_dependent_widgets()
+
+    def _build_hero_group(self) -> Adw.PreferencesGroup:
         header_group = Adw.PreferencesGroup()
-        self.add(header_group)
 
-        # Header vertical box
-        header_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=4)
-        header_box.add_css_class("about-header-box")
+        header_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=8)
+        header_box.set_margin_top(10)
+        header_box.set_margin_bottom(8)
         header_box.set_halign(Gtk.Align.CENTER)
         header_group.add(header_box)
 
-        # Logo Card
         logo_card = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=24)
         logo_card.add_css_class("about-logo-card")
         logo_card.set_halign(Gtk.Align.CENTER)
         logo_card.set_valign(Gtk.Align.CENTER)
         header_box.append(logo_card)
 
-        # App Logo (Fixed size 72x72)
         app_logo_file = get_icon_path("icono-light-256.png")
         if not app_logo_file.exists():
             app_logo_file = get_icon_path("icono-dark.png")
-
         if app_logo_file.exists():
             try:
-                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(app_logo_file), 72, 72, True)
+                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                    str(app_logo_file), 72, 72, True
+                )
                 if pixbuf:
-                    texture = Gdk.Texture.new_for_pixbuf(pixbuf)
-                    app_pic = Gtk.Picture.new_for_paintable(texture)
+                    app_pic = Gtk.Picture.new_for_paintable(
+                        Gdk.Texture.new_for_pixbuf(pixbuf)
+                    )
                     app_pic.set_size_request(72, 72)
-                    app_pic.set_halign(Gtk.Align.CENTER)
-                    app_pic.set_valign(Gtk.Align.CENTER)
-                    app_pic.set_hexpand(False)
-                    app_pic.set_vexpand(False)
                     app_pic.add_css_class("about-logo")
                     logo_card.append(app_pic)
-            except Exception as e:
-                print(f"[AboutPage] Error loading app logo: {e}")
+            except Exception as exc:
+                print(f"[AboutPage] Error loading app logo: {exc}")
 
-        # Decorative separator label
         sep_lbl = Gtk.Label(label="×")
         sep_lbl.add_css_class("about-logo-sep")
         sep_lbl.set_valign(Gtk.Align.CENTER)
         logo_card.append(sep_lbl)
 
-        # User Logo (Fixed size 72x72)
         self.user_pic_widget = Gtk.Picture()
         self.user_pic_widget.set_size_request(72, 72)
-        self.user_pic_widget.set_halign(Gtk.Align.CENTER)
-        self.user_pic_widget.set_valign(Gtk.Align.CENTER)
-        self.user_pic_widget.set_hexpand(False)
-        self.user_pic_widget.set_vexpand(False)
         self.user_pic_widget.add_css_class("about-logo")
         logo_card.append(self.user_pic_widget)
 
-        # App Title
         title_lbl = Gtk.Label()
         title_lbl.set_markup("<b>Soundwave</b>")
         title_lbl.add_css_class("title-1")
-        title_lbl.add_css_class("about-title")
+        title_lbl.set_margin_top(6)
         title_lbl.set_halign(Gtk.Align.CENTER)
         header_box.append(title_lbl)
 
-        # App Version
-        version_lbl = Gtk.Label(label="Versión 1.1.0")
-        version_lbl.add_css_class("caption")
-        version_lbl.add_css_class("dim-label")
-        version_lbl.add_css_class("about-version")
-        version_lbl.set_halign(Gtk.Align.CENTER)
-        header_box.append(version_lbl)
+        pills_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
+        pills_row.set_halign(Gtk.Align.CENTER)
 
-        # Description
-        desc_lbl = Gtk.Label()
-        desc_lbl.set_markup(
-            "Un reproductor de música nativo para Linux diseñado\n"
-            "con GTK4 y Libadwaita con un enfoque premium."
+        ver_pill = Gtk.Label(label="Versión 1.2.0")
+        ver_pill.add_css_class("settings-status-pill")
+        pills_row.append(ver_pill)
+
+        rust_on = is_rust_enabled()
+        core_txt = (
+            "● Rust Core v0.2.0 · DSP 64-bit"
+            if rust_on
+            else "○ Python GStreamer Core"
+        )
+        core_pill = Gtk.Label(label=core_txt)
+        core_pill.add_css_class("settings-status-pill")
+        if rust_on:
+            core_pill.add_css_class("connected")
+        pills_row.append(core_pill)
+        header_box.append(pills_row)
+
+        desc_lbl = Gtk.Label(
+            label="Reproductor de audio nativo de alta fidelidad para Linux,\n"
+            "con interfaz GTK4/Libadwaita y motor DSP biquad en Rust."
         )
         desc_lbl.add_css_class("body")
         desc_lbl.add_css_class("dim-label")
-        desc_lbl.add_css_class("about-description")
         desc_lbl.set_wrap(True)
         desc_lbl.set_justify(Gtk.Justification.CENTER)
         desc_lbl.set_halign(Gtk.Align.CENTER)
         header_box.append(desc_lbl)
 
+        return header_group
 
-        # ── Group 2: Información y Redes ─────────────────────────────────
+    def _build_info_group(self) -> Adw.PreferencesGroup:
         info_group = Adw.PreferencesGroup()
-        info_group.set_title("Información y Redes")
-        self.add(info_group)
+        info_group.set_title("Información y Comunidad")
 
-        # Developer Row
         dev_row = Adw.ActionRow()
         dev_row.set_title("Desarrollador")
         dev_row.set_subtitle("Manuel Pérez (Manuel-Prg)")
-        dev_icon = Gtk.Image.new_from_icon_name("avatar-default-symbolic")
-        dev_row.add_prefix(dev_icon)
+        dev_row.add_prefix(Gtk.Image.new_from_icon_name("avatar-default-symbolic"))
         info_group.add(dev_row)
 
-        # Ko-fi Row
         kofi_row = Adw.ActionRow()
-        kofi_row.set_title("Apoyar en Ko-fi")
-        kofi_row.set_subtitle("kofi.com/O5O2PX2PA")
+        kofi_row.set_title("Apoyar el proyecto en Ko-fi")
+        kofi_row.set_subtitle("ko-fi.com/O5O2PX2PA")
         kofi_row.set_activatable(True)
-        
-        # Load Kofi Icon
+
         self.kofi_icon_img = Gtk.Image()
         kofi_icon_file = get_icon_path("kofi.png")
         if kofi_icon_file.exists():
             try:
-                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(kofi_icon_file), 24, 24, True)
+                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                    str(kofi_icon_file), 24, 24, True
+                )
                 if pixbuf:
                     self.kofi_icon_img.set_from_pixbuf(pixbuf)
-            except Exception as e:
-                print(f"[AboutPage] Error loading Ko-fi icon: {e}")
+            except Exception:
                 self.kofi_icon_img.set_from_icon_name("emblem-favorite-symbolic")
         else:
             self.kofi_icon_img.set_from_icon_name("emblem-favorite-symbolic")
-            
         kofi_row.add_prefix(self.kofi_icon_img)
-        
-        # Suffix link icon
-        kofi_link_icon = Gtk.Image.new_from_icon_name("window-new-symbolic")
-        kofi_row.add_suffix(kofi_link_icon)
-        kofi_row.connect("activated", lambda r: webbrowser.open("https://ko-fi.com/O5O2PX2PA"))
+        kofi_row.add_suffix(Gtk.Image.new_from_icon_name("window-new-symbolic"))
+        kofi_row.connect(
+            "activated", lambda _r: webbrowser.open("https://ko-fi.com/O5O2PX2PA")
+        )
         info_group.add(kofi_row)
 
-        # GitHub Row
         github_row = Adw.ActionRow()
-        github_row.set_title("Código fuente")
+        github_row.set_title("Repositorio y código fuente")
         github_row.set_subtitle("github.com/Manuel-Prg/sounware-reproductor")
         github_row.set_activatable(True)
-        
         self.github_icon_img = Gtk.Image()
         github_row.add_prefix(self.github_icon_img)
-        
-        # Suffix link icon
-        github_link_icon = Gtk.Image.new_from_icon_name("window-new-symbolic")
-        github_row.add_suffix(github_link_icon)
-        github_row.connect("activated", lambda r: webbrowser.open("https://github.com/Manuel-Prg/sounware-reproductor"))
+        github_row.add_suffix(Gtk.Image.new_from_icon_name("window-new-symbolic"))
+        github_row.connect(
+            "activated",
+            lambda _r: webbrowser.open(
+                "https://github.com/Manuel-Prg/sounware-reproductor"
+            ),
+        )
         info_group.add(github_row)
+        return info_group
 
-
-        # ── Group 3: Licencia y Sistema ──────────────────────────────────
+    def _build_system_group(self) -> Adw.PreferencesGroup:
         system_group = Adw.PreferencesGroup()
-        system_group.set_title("Licencia y Sistema")
-        self.add(system_group)
+        system_group.set_title("Arquitectura y Licencia")
 
-        # License Row
-        license_row = Adw.ActionRow()
-        license_row.set_title("Licencia")
-        license_row.set_subtitle("Licencia MIT")
-        license_icon = Gtk.Image.new_from_icon_name("document-properties-symbolic")
-        license_row.add_prefix(license_icon)
-        system_group.add(license_row)
-
-        # Tech Row
         tech_row = Adw.ActionRow()
         tech_row.set_title("Tecnologías")
-        tech_row.set_subtitle("Python, GTK4, Libadwaita, GStreamer")
-        tech_icon = Gtk.Image.new_from_icon_name("preferences-system-symbolic")
-        tech_row.add_prefix(tech_icon)
+        tech_row.set_subtitle("Rust (PyO3 + DSP 64-bit), Python, GTK4, Libadwaita, GStreamer")
+        tech_row.add_prefix(Gtk.Image.new_from_icon_name("preferences-system-symbolic"))
         system_group.add(tech_row)
 
-        # Connect theme monitoring for user logo & GitHub icon
-        style_manager = Adw.StyleManager.get_default()
-        style_manager.connect("notify::dark", self._on_theme_changed)
-        
-        # Initial call to populate theme-dependent assets
-        self.update_theme_dependent_widgets()
+        wayland_row = Adw.ActionRow()
+        wayland_row.set_title("Compatibilidad de Escritorio")
+        wayland_row.set_subtitle("Wayland nativo (Niri, Hyprland, Sway, KDE Plasma 6, GNOME)")
+        wayland_row.add_prefix(Gtk.Image.new_from_icon_name("video-display-symbolic"))
+        system_group.add(wayland_row)
 
-    def update_theme_dependent_widgets(self):
-        style_manager = Adw.StyleManager.get_default()
-        is_dark = style_manager.get_dark()
+        license_row = Adw.ActionRow()
+        license_row.set_title("Licencia")
+        license_row.set_subtitle("Licencia MIT · Software Libre")
+        license_row.add_prefix(
+            Gtk.Image.new_from_icon_name("document-properties-symbolic")
+        )
+        system_group.add(license_row)
+        return system_group
 
-        # Update User Logo
+    def update_theme_dependent_widgets(self) -> None:
+        is_dark = Adw.StyleManager.get_default().get_dark()
+
         user_logo_name = "icono_black.png" if is_dark else "icono_light.png"
         user_logo_file = get_icon_path(user_logo_name)
         if not user_logo_file.exists():
             user_logo_file = get_icon_path("icono_light.png")
-        
         if user_logo_file.exists():
             try:
-                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(user_logo_file), 72, 72, True)
+                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                    str(user_logo_file), 72, 72, True
+                )
                 if pixbuf:
-                    texture = Gdk.Texture.new_for_pixbuf(pixbuf)
-                    self.user_pic_widget.set_paintable(texture)
-            except Exception as e:
-                print(f"[AboutPage] Error updating user logo: {e}")
+                    self.user_pic_widget.set_paintable(
+                        Gdk.Texture.new_for_pixbuf(pixbuf)
+                    )
+            except Exception as exc:
+                print(f"[AboutPage] Error updating user logo: {exc}")
 
-        # Update GitHub Icon
-        github_icon_name = "GitHub_Invertocat_White_Clearspace.svg" if is_dark else "GitHub_Invertocat_Black_Clearspace.svg"
+        github_icon_name = (
+            "GitHub_Invertocat_White_Clearspace.svg"
+            if is_dark
+            else "GitHub_Invertocat_Black_Clearspace.svg"
+        )
         github_icon_file = get_icon_path(github_icon_name)
         if github_icon_file.exists():
             try:
-                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(github_icon_file), 24, 24, True)
+                pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(
+                    str(github_icon_file), 24, 24, True
+                )
                 if pixbuf:
                     self.github_icon_img.set_from_pixbuf(pixbuf)
-            except Exception as e:
-                print(f"[AboutPage] Error updating GitHub icon: {e}")
+            except Exception as exc:
+                print(f"[AboutPage] Error updating GitHub icon: {exc}")
 
-    def _on_theme_changed(self, style_manager, pspec):
+    def _on_theme_changed(self, _style_manager, _pspec) -> None:
         self.update_theme_dependent_widgets()
-

@@ -20,9 +20,10 @@ class WindowShortcutsMixin:
             ("<Control>Right", run_shortcut(self.player.next)),
             ("<Control>Left", run_shortcut(self.player.previous)),
             ("<Control>f", run_shortcut(self._library_view.search_entry.grab_focus)),
-            ("Escape", run_shortcut(lambda: self._library_view.search_entry.set_text(""))),
+            ("Escape", run_shortcut(self._on_escape_pressed)),
             ("<Control>m", run_shortcut(self._on_toggle_mini)),
             ("<Control>e", run_shortcut(self._on_show_equalizer)),
+            ("<Control>comma", run_shortcut(self._on_show_settings)),
             ("F11", run_shortcut(self._toggle_fullscreen)),
             ("<Control>b", run_shortcut(self._toggle_sidebar)),
         ]

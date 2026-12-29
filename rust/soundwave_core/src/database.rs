@@ -339,6 +339,7 @@ fn init_schema(conn: &Connection) -> rusqlite::Result<()> {
         CREATE INDEX IF NOT EXISTS idx_songs_rating ON songs(rating);
         CREATE INDEX IF NOT EXISTS idx_songs_title ON songs(title COLLATE NOCASE);
         CREATE INDEX IF NOT EXISTS idx_songs_composer ON songs(composer COLLATE NOCASE);
+        CREATE INDEX IF NOT EXISTS idx_playlists_songs_pid_pos ON playlists_songs(playlist_id, position);
         ",
     )?;
 
@@ -583,6 +584,34 @@ impl RustDatabase {
             Some(s) => Ok(Some(song_record_to_pydict(py, &s)?)),
             None => Ok(None),
         }
+    }
+
+    pub fn get_songs_by_ids(&self, py: Python<'_>, song_ids: Vec<i64>) -> PyResult<Vec<PyObject>> {
+        if song_ids.is_empty() {
+            return Ok(Vec::new());
+        }
+        let by_id = self.with_conn(|conn| {
+            let placeholders = std::iter::repeat("?")
+                .take(song_ids.len())
+                .collect::<Vec<_>>()
+                .join(",");
+            let sql = format!("SELECT * FROM songs WHERE id IN ({})", placeholders);
+            let mut stmt = conn.prepare(&sql)?;
+            let mapped = stmt.query_map(rusqlite::params_from_iter(song_ids.iter()), row_to_song)?;
+            let mut map = HashMap::with_capacity(song_ids.len());
+            for item in mapped {
+                let s = item?;
+                map.insert(s.id, s);
+            }
+            Ok(map)
+        })?;
+        let mut out = Vec::with_capacity(song_ids.len());
+        for sid in song_ids {
+            if let Some(rec) = by_id.get(&sid) {
+                out.push(song_record_to_pydict(py, rec)?);
+            }
+        }
+        Ok(out)
     }
 
     pub fn get_song_by_path(&self, py: Python<'_>, filepath: &str) -> PyResult<Option<PyObject>> {

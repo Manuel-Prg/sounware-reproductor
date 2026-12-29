@@ -113,10 +113,21 @@ class LibraryView(
         self._header.pack_start(self._back_btn)
 
         self._create_playlist_btn = Gtk.Button.new_from_icon_name("list-add-symbolic")
-        self._create_playlist_btn.set_tooltip_text("Crear lista de reproducción")
+        self._create_playlist_btn.set_tooltip_text("Crear nueva lista de reproducción")
         self._create_playlist_btn.connect("clicked", lambda b: self._on_create_playlist_clicked())
         self._create_playlist_btn.set_visible(False)
         self._header.pack_start(self._create_playlist_btn)
+
+        # Botón permanente en el navbar para agregar la canción activa/seleccionada a una lista
+        self._navbar_add_pl_btn = Gtk.Button()
+        self._navbar_add_pl_btn.add_css_class("navbar-playlist-btn")
+        nav_pl_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=6)
+        nav_pl_box.append(Gtk.Image.new_from_icon_name("list-add-symbolic"))
+        nav_pl_box.append(Gtk.Label(label="Lista"))
+        self._navbar_add_pl_btn.set_child(nav_pl_box)
+        self._navbar_add_pl_btn.set_tooltip_text("Agregar canción a una lista de reproducción")
+        self._navbar_add_pl_btn.connect("clicked", lambda _b: self.open_add_to_playlist_dialog())
+        self._header.pack_start(self._navbar_add_pl_btn)
 
         self.search_entry = Gtk.SearchEntry()
         self.search_entry.add_css_class("pill-search-entry")
@@ -186,6 +197,9 @@ class LibraryView(
             self._visualizer_view.on_hide()
 
         self._current_view_id = view_id
+        self._current_playlist_id = None
+        if self._song_sort_criteria == "playlist":
+            self._song_sort_criteria = "title"
         self._header.set_visible(view_id != "visualizer")
         self._back_btn.set_visible(False)
         self._create_playlist_btn.set_visible(view_id == "playlists")

@@ -12,7 +12,7 @@ gi.require_version("Adw", "1")
 from gi.repository import Adw, GLib, Gtk, Pango
 
 from soundwave.library.database.database import Song
-from soundwave.library.lyrics.lyrics import LyricsLine, get_lyrics
+from soundwave.library.lyrics.lyrics import LyricsLine, LyricsResult, get_lyrics_with_source
 from soundwave.ui.components.utils import clear_container
 
 SeekCallback = Callable[[int], None]
@@ -32,6 +32,7 @@ class LyricsView(Gtk.Box):
         self._seek_cb: Optional[SeekCallback] = None
         self._close_cb: Optional[Callable[[], None]] = None
         self._scroll_anim_id = 0
+        self._load_seq = 0
         self._setup_ui()
 
     def set_seek_callback(self, cb: SeekCallback):
@@ -111,6 +112,9 @@ class LyricsView(Gtk.Box):
 
     def load_song(self, song: Optional[Song], force_reload: bool = False):
         if not song:
+            self._load_seq += 1
+            self._loading = False
+            self._song = None
             self._clear_lyrics()
             self._placeholder.set_label("Selecciona una canción\npara ver su letra")
             self._placeholder.set_visible(True)
@@ -118,9 +122,17 @@ class LyricsView(Gtk.Box):
             self._reload_btn.set_visible(False)
             return
 
-        if self._loading and not force_reload:
+        if (
+            not force_reload
+            and self._song is not None
+            and self._song.id == song.id
+            and self._song.filepath == song.filepath
+            and (self._loading or bool(self._lyrics))
+        ):
             return
 
+        self._load_seq += 1
+        req_seq = self._load_seq
         self._song = song
         self._clear_lyrics()
         self._placeholder.set_label("Buscando letras…")
@@ -137,8 +149,8 @@ class LyricsView(Gtk.Box):
         song_path = Path(song.filepath) if song.filepath else None
 
         def fetch():
-            lyrics = get_lyrics(artist, title, album, duration, song_path) or []
-            GLib.idle_add(self._on_lyrics_loaded, lyrics)
+            result = get_lyrics_with_source(artist, title, album, duration, song_path)
+            GLib.idle_add(self._on_lyrics_loaded, req_seq, result)
 
         threading.Thread(target=fetch, daemon=True).start()
 
@@ -159,9 +171,11 @@ class LyricsView(Gtk.Box):
                     pass
             self.load_song(self._song, force_reload=True)
 
-    def _on_lyrics_loaded(self, lyrics: list[LyricsLine]):
+    def _on_lyrics_loaded(self, req_seq: int, result: Optional[LyricsResult]):
+        if req_seq != self._load_seq:
+            return False
         self._loading = False
-        self._lyrics = lyrics
+        self._lyrics = result.lines if result else []
         self._first_update = True
         self._reload_btn.set_visible(True)
 
@@ -171,8 +185,13 @@ class LyricsView(Gtk.Box):
             self._placeholder.set_visible(True)
             return
 
-        self._is_synced = any(line.timestamp_ms > 0 for line in self._lyrics)
-        self._mode_badge.set_text("Sincronizadas" if self._is_synced else "Letra estática")
+        self._is_synced = bool(result.is_synced) if result else any(
+            line.timestamp_ms > 0 for line in self._lyrics
+        )
+        prov = f" · {result.provider}" if (result and result.provider) else ""
+        self._mode_badge.set_text(
+            f"Sincronizadas{prov}" if self._is_synced else f"Letra estática{prov}"
+        )
         self._mode_badge.set_visible(True)
         self._placeholder.set_visible(False)
 

@@ -12,6 +12,7 @@ from gi.repository import Gtk, Adw, Pango, Gdk, GdkPixbuf
 
 from soundwave.library.database.database import Song
 from soundwave.library.metadata.album_art import get_art_path, CACHE_DIR as ART_CACHE_DIR
+from soundwave.ui.components.art_cache import load_cached_scaled_texture
 from soundwave.ui.components.utils import clear_container
 
 
@@ -55,12 +56,7 @@ def _load_album_thumb_texture(db, songs: list[Song], size: int = 52) -> Optional
             art_file = None
 
     if art_file and art_file.exists():
-        try:
-            pix = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(art_file), size * 2, size * 2, True)
-            if pix:
-                return Gdk.Texture.new_for_pixbuf(pix)
-        except Exception:
-            pass
+        return load_cached_scaled_texture(art_file, size=size * 2, preserve_aspect=True)
     return None
 
 

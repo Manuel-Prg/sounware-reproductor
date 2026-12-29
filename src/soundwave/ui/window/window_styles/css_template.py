@@ -64,6 +64,78 @@ APP_CSS_TEMPLATE = """
         .green-deck-header menubutton > button:hover {
             background-color: alpha(currentColor, 0.09);
         }
+        .navbar-playlist-btn {
+            border-radius: 9999px;
+            padding: 4px 12px;
+            min-height: 30px;
+            font-size: 12.5px;
+            font-weight: 700;
+            background-color: alpha(@accent_bg_color, 0.16);
+            border: 1px solid alpha(@accent_bg_color, 0.35);
+            color: @window_fg_color;
+            transition: background-color 0.18s ease, transform 0.18s ease;
+        }
+        .navbar-playlist-btn:hover {
+            background-color: alpha(@accent_bg_color, 0.28);
+            transform: translateY(-1px);
+        }
+        .song-context-box {
+            padding: 4px;
+        }
+        .song-context-item {
+            border-radius: 9px;
+            padding: 7px 10px;
+            font-size: 13px;
+            font-weight: 600;
+        }
+        .playlist-modal-entry {
+            min-height: 38px;
+            border-radius: 11px;
+            padding: 0 12px;
+            background-color: alpha(currentColor, 0.055);
+            border: 1px solid alpha(currentColor, 0.11);
+        }
+        .playlist-modal-entry:focus-within {
+            border-color: alpha(@accent_bg_color, 0.65);
+            box-shadow: 0 0 0 2px alpha(@accent_bg_color, 0.16);
+        }
+        .playlist-target-banner {
+            border-radius: 13px;
+            padding: 11px 14px;
+            background-color: alpha(@accent_bg_color, 0.11);
+            border: 1px solid alpha(@accent_bg_color, 0.24);
+        }
+        .playlist-picker-row {
+            border-radius: 12px;
+            padding: 8px 10px;
+            background-color: alpha(currentColor, 0.035);
+            border: 1px solid alpha(currentColor, 0.07);
+            transition: background-color 0.15s ease;
+        }
+        .playlist-picker-row:hover {
+            background-color: alpha(currentColor, 0.065);
+        }
+        .song-track-num {
+            font-size: 12px;
+            font-weight: 700;
+            font-feature-settings: "tnum";
+            color: alpha(currentColor, 0.48);
+        }
+        .album-disc-header {
+            font-size: 11px;
+            font-weight: 800;
+            letter-spacing: 1.2px;
+            color: @accent_bg_color;
+            padding: 12px 14px 4px 14px;
+        }
+        .playlist-drag-handle {
+            color: alpha(currentColor, 0.40);
+        }
+        .playlist-reorder-btn {
+            min-width: 28px;
+            min-height: 28px;
+            padding: 0;
+        }
 
         searchentry,
         .pill-search-entry {
@@ -983,7 +1055,7 @@ APP_CSS_TEMPLATE = """
         .lyrics-side-panel {
             min-width: 390px;
             background-color: rgba(18, 18, 22, 0.88);
-            border-left: 1px solid rgba(255, 255, 255, 0.07);
+            box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.07);
         }
         .lyrics-panel-header {
             padding: 10px 14px 4px 24px;
@@ -1066,5 +1138,94 @@ APP_CSS_TEMPLATE = """
             font-weight: 700;
             color: rgba(255, 255, 255, 0.88);
             filter: none;
+        }
+
+        /* ── Playlists Grid & Random Cover Cards ────────────────────────── */
+        .playlists-grid {
+            margin: 18px;
+        }
+        .playlists-grid flowboxchild {
+            min-width: 164px;
+            padding: 6px;
+            border-radius: 16px;
+            border: 1px solid transparent;
+            transition: background-color 0.2s ease, border-color 0.2s ease;
+        }
+        .playlists-grid flowboxchild:hover {
+            background-color: alpha(currentColor, 0.055);
+            border-color: alpha(currentColor, 0.08);
+        }
+        .playlist-card {
+            min-width: 152px;
+            padding: 10px 8px;
+            background-color: transparent;
+        }
+        .playlist-cover-clip {
+            border-radius: 14px;
+            box-shadow: 0 8px 22px rgba(0, 0, 0, 0.38);
+            transition: transform 0.22s ease, box-shadow 0.22s ease;
+        }
+        .playlist-card:hover .playlist-cover-clip {
+            transform: scale(1.03);
+            box-shadow: 0 12px 28px rgba(0, 0, 0, 0.50);
+        }
+        .playlist-cover-fallback {
+            color: #ffffff;
+            border-radius: 14px;
+        }
+        .playlist-icon-container {
+            border-radius: 9px;
+            color: #ffffff;
+        }
+        .playlist-icon-grad-0 { background: linear-gradient(135deg, #7F5AF0, #2CB67D); }
+        .playlist-icon-grad-1 { background: linear-gradient(135deg, #FF512F, #DD2476); }
+        .playlist-icon-grad-2 { background: linear-gradient(135deg, #00C6FF, #0072FF); }
+        .playlist-icon-grad-3 { background: linear-gradient(135deg, #11998E, #38EF7D); }
+        .playlist-icon-grad-4 { background: linear-gradient(135deg, #8E2DE2, #4A00E0); }
+        .playlist-icon-grad-5 { background: linear-gradient(135deg, #F7971E, #FFD200); }
+        .playlist-icon-grad-6 { background: linear-gradient(135deg, #E94057, #8A2387); }
+        .playlist-icon-grad-7 { background: linear-gradient(135deg, #3A7BD5, #00D2FF); }
+        .playlist-card-title {
+            font-weight: 700;
+            font-size: 13.5px;
+            margin-top: 6px;
+        }
+        .playlist-card-subtitle {
+            font-size: 11.5px;
+            color: alpha(currentColor, 0.60);
+        }
+        .playlist-play-btn {
+            background-color: @accent_bg_color;
+            color: @accent_on_color;
+            border-radius: 9999px;
+            border: none;
+            box-shadow: 0 6px 16px rgba(0, 0, 0, 0.44);
+            opacity: 0.0;
+            transition: opacity 0.2s ease, transform 0.2s ease, background-color 0.2s ease;
+        }
+        .playlist-play-btn image {
+            color: @accent_on_color;
+        }
+        .playlist-card:hover .playlist-play-btn {
+            opacity: 1.0;
+        }
+        .playlist-play-btn:hover {
+            background-color: @accent_hover_color;
+            transform: scale(1.08);
+        }
+        .playlist-delete-btn {
+            background-color: rgba(18, 18, 22, 0.72);
+            color: rgba(255, 255, 255, 0.88);
+            border-radius: 9999px;
+            border: 1px solid rgba(255, 255, 255, 0.14);
+            opacity: 0.0;
+            transition: opacity 0.2s ease, background-color 0.2s ease, color 0.2s ease;
+        }
+        .playlist-card:hover .playlist-delete-btn {
+            opacity: 1.0;
+        }
+        .playlist-delete-btn:hover {
+            background-color: rgba(224, 58, 75, 0.90);
+            color: #ffffff;
         }
 """

@@ -29,17 +29,27 @@ fn subseconds_to_ms(cs_str: &str) -> i64 {
     if digits == 3 {
         return cs_str.parse::<i64>().unwrap_or(0);
     }
-    cs_str[..3].parse::<i64>().unwrap_or(0)
+    cs_str
+        .get(..3)
+        .and_then(|s| s.parse::<i64>().ok())
+        .unwrap_or(0)
+}
+
+fn has_offset_prefix(s: &str) -> bool {
+    s.get(..8)
+        .is_some_and(|prefix| prefix.eq_ignore_ascii_case("[offset:"))
 }
 
 fn parse_offset_tag(text: &str) -> i64 {
     for line in text.lines() {
         let trimmed = line.trim();
-        if trimmed.len() > 9 && trimmed[..8].eq_ignore_ascii_case("[offset:") {
-            if let Some(end_idx) = trimmed.find(']') {
-                let inner = trimmed[8..end_idx].trim();
-                if let Ok(val) = inner.parse::<i64>() {
-                    return val;
+        if has_offset_prefix(trimmed) {
+            if let Some(rest) = trimmed.get(8..) {
+                if let Some(end_idx) = rest.find(']') {
+                    let inner = rest[..end_idx].trim();
+                    if let Ok(val) = inner.parse::<i64>() {
+                        return val;
+                    }
                 }
             }
         }
@@ -156,15 +166,12 @@ fn try_parse_time_tag(inside: &str) -> Option<i64> {
 }
 
 fn starts_with_metadata_tag(line: &str) -> bool {
-    if !line.starts_with('[') {
-        return false;
+    if let Some(after_bracket) = line.strip_prefix('[') {
+        if let Some((prefix, _)) = after_bracket.split_once(':') {
+            return !prefix.is_empty() && prefix.chars().all(|c| c.is_alphanumeric() || c == '_');
+        }
     }
-    if let Some(colon) = line.find(':') {
-        let prefix = &line[1..colon];
-        !prefix.is_empty() && prefix.chars().all(|c| c.is_alphanumeric() || c == '_')
-    } else {
-        false
-    }
+    false
 }
 
 pub fn parse_lrc_text(text: &str) -> Option<Vec<(i64, String)>> {
@@ -173,9 +180,7 @@ pub fn parse_lrc_text(text: &str) -> Option<Vec<(i64, String)>> {
 
     for raw_line in text.lines() {
         let trimmed = raw_line.trim();
-        if trimmed.is_empty()
-            || (trimmed.len() >= 8 && trimmed[..8].eq_ignore_ascii_case("[offset:"))
-        {
+        if trimmed.is_empty() || has_offset_prefix(trimmed) {
             continue;
         }
 
@@ -440,5 +445,14 @@ mod tests {
         let lines = parse_lrc_text(sample).unwrap();
         assert_eq!(lines[0].1, "Yeah, we lost");
         assert_eq!(lines[1].1, "everything");
+    }
+
+    #[test]
+    fn test_utf8_multibyte_chars_at_byte_8_do_not_panic() {
+        // 'Pequeura' / 'Acompañ...' -> 'ñ' en bytes 7..9 reproducía el panic en trimmed[..8]
+        let sample = "Acompañame a estar solo\n1234567ñ texto con eñe en byte 7..9\n¿Dónde carajo está Dios?";
+        let lines = parse_lrc_text(sample).unwrap();
+        assert_eq!(lines.len(), 3);
+        assert_eq!(lines[1].1, "1234567ñ texto con eñe en byte 7..9");
     }
 }

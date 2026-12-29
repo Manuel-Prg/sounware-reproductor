@@ -1,33 +1,35 @@
-import re
-import json
-import os
+"""Gestión y resolución de letras sincronizadas locales, embebidas y multi-proveedor en línea."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
 import hashlib
-import urllib.request
-import urllib.parse
-import urllib.error
+import os
 from pathlib import Path
+import re
 from typing import Optional
 
 from soundwave.core.rust_bridge import (
     is_rust_enabled,
     rust_extract_embedded_lyrics,
-    rust_get_lyrics,
     rust_parse_lrc_file,
     rust_parse_lrc_text,
     rust_search_lrc_file,
-    rust_search_lrclib,
+)
+from .providers import (
+    fetch_from_lrclib,
+    fetch_online_multi_provider,
+    parse_ttml_lyrics,
+    serialize_lines_to_lrc,
 )
 
-
-LRCLIB_BASE = "https://lrclib.net/api"
-_USER_AGENT = "Soundwave/1.0 (https://github.com/Manuel-Prg/soundwave)"
 CACHE_DIR = Path(os.environ.get("XDG_CACHE_HOME", Path.home() / ".cache")) / "soundwave" / "lyrics"
 
-# Regex para timestamps LRC: soporta . y : como separadores sub-segundos ej: [01:23.45] o [01:23:45]
 _TIME_TAG_PATTERN = re.compile(r"\[(\d+):(\d+)[\.:](\d+)\]")
 _INLINE_WORD_TAG_PATTERN = re.compile(r"<\d+:\d+(?:[\.:]\d+)?>")
 _SPEAKER_PREFIX_PATTERN = re.compile(r"^(?:v\d+|bg)\s*:\s*", re.IGNORECASE)
 _OFFSET_PATTERN = re.compile(r"\[offset:\s*([+-]?\d+)\]", re.IGNORECASE)
+_PROVIDER_TAG_PATTERN = re.compile(r"^\[re:\s*(.+?)\]\s*$", re.IGNORECASE | re.MULTILINE)
 
 
 class LyricsLine:
@@ -36,18 +38,23 @@ class LyricsLine:
         self.text = text
 
 
-# --- Parsing ---
+@dataclass(frozen=True)
+class LyricsResult:
+    lines: list[LyricsLine]
+    provider: str
+    is_synced: bool
+
 
 def _centiseconds_to_ms(cs_str: str) -> int:
-    """Convierte la parte fraccionaria de un timestamp LRC a milisegundos."""
     digits = len(cs_str)
     value = int(cs_str)
+    if digits == 1:
+        return value * 100
     if digits == 2:
-        return value * 10       # centisegundos → ms
-    elif digits == 3:
-        return value            # ya son milisegundos
-    else:
-        return int(cs_str[:3])
+        return value * 10
+    if digits == 3:
+        return value
+    return int(cs_str[:3])
 
 
 def _to_lines(raw: Optional[list[tuple[int, str]]]) -> Optional[list[LyricsLine]]:
@@ -56,14 +63,20 @@ def _to_lines(raw: Optional[list[tuple[int, str]]]) -> Optional[list[LyricsLine]
     return [LyricsLine(int(ts), str(txt)) for ts, txt in raw]
 
 
-def _parse_lrc_text(text: str) -> Optional[list[LyricsLine]]:
-    """Parsea texto en formato LRC (sincronizado o no), soportando múltiples tags por línea y offset."""
+def _parse_lrc_tuples(text: str) -> Optional[list[tuple[int, str]]]:
+    if not text or not text.strip():
+        return None
+    if "<tt" in text and "</tt>" in text:
+        ttml = parse_ttml_lyrics(text)
+        if ttml:
+            return ttml
     if is_rust_enabled():
-        return _to_lines(rust_parse_lrc_text(text))
-    lines = []
-    global_offset = 0
+        parsed = rust_parse_lrc_text(text)
+        if parsed:
+            return [(int(ts), str(txt)) for ts, txt in parsed]
 
-    # Buscar etiqueta [offset:+/-ms] global
+    lines: list[tuple[int, str]] = []
+    global_offset = 0
     offset_match = _OFFSET_PATTERN.search(text)
     if offset_match:
         try:
@@ -73,10 +86,8 @@ def _parse_lrc_text(text: str) -> Optional[list[LyricsLine]]:
 
     for line in text.splitlines():
         line_str = line.strip()
-        if not line_str or line_str.startswith("[offset:"):
+        if not line_str or line_str.lower().startswith("[offset:"):
             continue
-
-        # Encontrar todos los tags de tiempo en la línea (ej: [01:02.34][02:03.45]Texto)
         tags = list(_TIME_TAG_PATTERN.finditer(line_str))
         if tags:
             lyric_text = _TIME_TAG_PATTERN.sub("", line_str).strip()
@@ -91,34 +102,37 @@ def _parse_lrc_text(text: str) -> Optional[list[LyricsLine]]:
                         + _centiseconds_to_ms(cs_str)
                         + global_offset
                     )
-                    lines.append(LyricsLine(max(0, total_ms), lyric_text))
+                    lines.append((max(0, total_ms), lyric_text))
 
     if lines:
-        return sorted(lines, key=lambda x: x.timestamp_ms)
+        return sorted(lines, key=lambda item: item[0])
 
-    # Si no hay timestamps, devolver líneas no vacías sin metadatos
-    unsynced = []
+    unsynced: list[tuple[int, str]] = []
     for line in text.splitlines():
         stripped = line.strip()
-        if stripped and not re.match(r"\[\w+:", stripped):
-            unsynced.append(LyricsLine(0, stripped))
-    return unsynced if unsynced else None
+        if stripped and not re.match(r"^\[\w+:", stripped):
+            unsynced.append((0, stripped))
+    return unsynced or None
+
+
+def _parse_lrc_text(text: str) -> Optional[list[LyricsLine]]:
+    return _to_lines(_parse_lrc_tuples(text))
 
 
 def parse_lrc(filepath: Path) -> Optional[list[LyricsLine]]:
     if not filepath or not filepath.exists():
         return None
     if is_rust_enabled():
-        return _to_lines(rust_parse_lrc_file(filepath))
+        res = rust_parse_lrc_file(filepath)
+        if res:
+            return _to_lines(res)
     try:
-        text = filepath.read_text(encoding="utf-8", errors="replace")
-        return _parse_lrc_text(text)
+        return _parse_lrc_text(filepath.read_text(encoding="utf-8", errors="replace"))
     except Exception:
         return None
 
 
 def search_lrc_file(song_path: Path) -> Optional[list[LyricsLine]]:
-    """Busca archivo .lrc junto al audio."""
     if not song_path or not song_path.exists():
         return None
     if is_rust_enabled():
@@ -126,115 +140,109 @@ def search_lrc_file(song_path: Path) -> Optional[list[LyricsLine]]:
     lrc_path = song_path.with_suffix(".lrc")
     if lrc_path.exists():
         return parse_lrc(lrc_path)
-    parent = song_path.parent
-    stem = song_path.stem
     try:
-        for f in parent.iterdir():
-            if f.suffix.lower() == ".lrc" and stem.lower() in f.stem.lower():
-                return parse_lrc(f)
+        stem_low = song_path.stem.lower()
+        for entry in song_path.parent.iterdir():
+            if entry.suffix.lower() == ".lrc" and stem_low in entry.stem.lower():
+                return parse_lrc(entry)
     except Exception:
         pass
     return None
 
 
 def extract_embedded_lyrics(filepath: Path) -> Optional[list[LyricsLine]]:
-    """Extrae letras embebidas en las etiquetas de archivos MP3, FLAC, M4A, etc."""
     if not filepath or not filepath.exists():
         return None
     if is_rust_enabled():
-        return _to_lines(rust_extract_embedded_lyrics(filepath))
+        try:
+            res = rust_extract_embedded_lyrics(filepath)
+            if res:
+                return _to_lines(res)
+        except BaseException as exc:
+            print(f"[Lyrics] Fallback Python para letras embebidas ({filepath.name}): {exc}")
     try:
         import mutagen
+
         mfile = mutagen.File(str(filepath))
         if mfile is None:
             return None
         tags = mfile.tags or {}
         raw_text = None
 
-        # MP3 (ID3 tags)
         if hasattr(tags, "getall"):
+            if "SYLT" in tags and hasattr(tags["SYLT"], "text"):
+                sylt_lines = [
+                    LyricsLine(int(ms), text_part.strip())
+                    for text_part, ms in tags["SYLT"].text
+                    if text_part and text_part.strip()
+                ]
+                if sylt_lines:
+                    return sorted(sylt_lines, key=lambda x: x.timestamp_ms)
             for uslt in tags.getall("USLT"):
                 if hasattr(uslt, "text") and uslt.text:
                     raw_text = uslt.text[0] if isinstance(uslt.text, list) else str(uslt.text)
                     break
-            if not raw_text and "SYLT" in tags:
-                sylt = tags["SYLT"]
-                if hasattr(sylt, "text"):
-                    lines = []
-                    for text_part, ms in sylt.text:
-                        if text_part:
-                            lines.append(LyricsLine(ms, text_part.strip()))
-                    if lines:
-                        return sorted(lines, key=lambda x: x.timestamp_ms)
 
-        # FLAC / OggVorbis / OggOpus
         if not raw_text:
-            for key in ("LYRICS", "UNSYNCEDLYRICS", "lyrics", "unsyncedlyrics"):
+            for key in ("LYRICS", "UNSYNCEDLYRICS", "lyrics", "unsyncedlyrics", "\xa9lyr"):
                 if key in tags:
                     val = tags[key]
-                    if isinstance(val, list) and val:
-                        raw_text = str(val[0])
-                    elif isinstance(val, str):
-                        raw_text = val
-                    if raw_text:
+                    raw_text = str(val[0]) if isinstance(val, list) and val else str(val)
+                    if raw_text.strip():
                         break
-
-        # MP4 / M4A
-        if not raw_text and isinstance(tags, dict) and "\xa9lyr" in tags:
-            val = tags["\xa9lyr"]
-            if isinstance(val, list) and val:
-                raw_text = str(val[0])
-            elif isinstance(val, str):
-                raw_text = val
 
         if raw_text and raw_text.strip():
             return _parse_lrc_text(raw_text)
-    except Exception as e:
-        print(f"[Lyrics] Error extrayendo letras embebidas de {filepath.name}: {e}")
+    except Exception as exc:
+        print(f"[Lyrics] Error extrayendo letras embebidas de {filepath.name}: {exc}")
     return None
 
 
-# --- Caché Local ---
-
 def _get_cache_key(artist: str, title: str, song_path: Optional[Path] = None) -> str:
+    norm_pair = f"{(artist or '').lower().strip()}_{(title or '').lower().strip()}"
     if song_path and song_path.exists():
-        raw = f"{song_path.resolve()}_{song_path.stat().st_mtime}"
+        raw = f"v2:{song_path.resolve()}_{song_path.stat().st_mtime}_{norm_pair}"
     else:
-        raw = f"{artist.lower().strip()}_{title.lower().strip()}"
+        raw = f"v2:{norm_pair}"
     return hashlib.md5(raw.encode("utf-8")).hexdigest()
 
 
-def _get_cached_lyrics(cache_key: str) -> Optional[list[LyricsLine]]:
+def _get_cached_lyrics_with_provider(cache_key: str) -> Optional[tuple[list[LyricsLine], str]]:
     try:
-        CACHE_DIR.mkdir(parents=True, exist_ok=True)
         target = CACHE_DIR / f"{cache_key}.lrc"
-        if target.exists():
-            return parse_lrc(target)
+        if not target.exists():
+            return None
+        raw = target.read_text(encoding="utf-8", errors="replace")
+        m = _PROVIDER_TAG_PATTERN.search(raw)
+        provider = m.group(1).strip() if m else "Caché"
+        lines = _parse_lrc_text(raw)
+        return (lines, provider) if lines else None
     except Exception:
-        pass
-    return None
+        return None
 
 
-def _save_cached_lyrics(cache_key: str, raw_text: str):
+def _save_cached_lyrics(cache_key: str, raw_text: str) -> None:
     try:
         CACHE_DIR.mkdir(parents=True, exist_ok=True)
-        target = CACHE_DIR / f"{cache_key}.lrc"
-        target.write_text(raw_text, encoding="utf-8")
-    except Exception as e:
-        print(f"[Lyrics] Error guardando caché de letras: {e}")
+        (CACHE_DIR / f"{cache_key}.lrc").write_text(raw_text, encoding="utf-8")
+    except Exception as exc:
+        print(f"[Lyrics] Error guardando caché de letras: {exc}")
 
-
-# --- LRCLIB ---
 
 def _clean_query_field(value: str, fallback_filename: Optional[str] = None) -> str:
-    """Limpia valores de metadata antes de enviarlos a LRCLIB."""
-    PLACEHOLDERS = {
-        "artista desconocido", "álbum desconocido", "unknown artist",
-        "unknown album", "unknown", "",
+    placeholders = {
+        "artista desconocido",
+        "álbum desconocido",
+        "unknown artist",
+        "unknown album",
+        "unknown",
+        "",
     }
-    if value.lower().strip() in PLACEHOLDERS:
+    if (value or "").lower().strip() in placeholders:
         if fallback_filename:
-            return Path(fallback_filename).stem.replace("_", " ").replace("-", " ").strip()
+            stem = Path(fallback_filename).stem
+            stem = re.sub(r"^\d+\s*[-._]\s*", "", stem)
+            return stem.replace("_", " ").strip()
         return ""
     return value.replace("_", " ").strip()
 
@@ -246,74 +254,86 @@ def search_lrclib(
     duration: int = 0,
     song_path: Optional[Path] = None,
 ) -> Optional[list[LyricsLine]]:
-    if is_rust_enabled():
-        return _to_lines(rust_search_lrclib(artist, title, album, duration, song_path, CACHE_DIR))
-    filename = str(song_path) if song_path else None
     clean_artist = _clean_query_field(artist)
-    clean_title  = _clean_query_field(title, filename)
-    clean_album  = _clean_query_field(album)
-
-    if not clean_title:
+    clean_title = _clean_query_field(title, str(song_path) if song_path else None)
+    clean_album = _clean_query_field(album)
+    tuples = fetch_from_lrclib(
+        clean_artist, clean_title, clean_album, int(duration or 0), lrc_parser=_parse_lrc_tuples
+    )
+    if not tuples:
         return None
-
-    params: dict = {"track_name": clean_title}
-    if clean_artist:
-        params["artist_name"] = clean_artist
-    if clean_album:
-        params["album_name"] = clean_album
-    if duration and duration > 0:
-        params["duration"] = str(duration)
-
-    url = f"{LRCLIB_BASE}/get?" + urllib.parse.urlencode(params)
-    req = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
-
-    raw_text = None
-    try:
-        resp = urllib.request.urlopen(req, timeout=8)
-        data = json.loads(resp.read().decode())
-        if isinstance(data, dict):
-            raw_text = data.get("syncedLyrics") or data.get("plainLyrics")
-    except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return _search_lrclib_fallback(clean_artist, clean_title, song_path)
-        return None
-    except Exception:
-        return None
-
-    if not raw_text:
-        return None
-
-    # Guardar en caché local
     cache_key = _get_cache_key(artist, title, song_path)
-    _save_cached_lyrics(cache_key, raw_text)
+    _save_cached_lyrics(cache_key, serialize_lines_to_lrc(tuples, provider="LRCLIB"))
+    return _to_lines(tuples)
 
-    return _parse_lrc_text(raw_text)
 
+def get_lyrics_with_source(
+    artist: str,
+    title: str,
+    album: str,
+    duration: int,
+    song_path: Optional[Path] = None,
+) -> Optional[LyricsResult]:
+    """
+    Orden de resolución:
+    1. Archivo .lrc junto al audio (si está sincronizado, retorno inmediato).
+    2. Etiquetas embebidas en el archivo de audio (si están sincronizadas, retorno inmediato).
+    3. Caché local en ~/.cache/soundwave/lyrics/.
+    4. Búsqueda multi-proveedor en paralelo (LyricsPlus, LRCLIB, BetterLyrics y YouTube Music)
+       para obtener y sincronizar letras cuando no existen en metadatos (o cuando los metadatos
+       locales no tienen marcas de tiempo).
+    """
+    local_unsynced_fallback: Optional[tuple[list[LyricsLine], str]] = None
 
-def _search_lrclib_fallback(artist: str, title: str, song_path: Optional[Path] = None) -> Optional[list[LyricsLine]]:
-    """Segunda búsqueda sin álbum ni duración."""
-    if not title:
-        return None
-    params: dict = {"track_name": title}
-    if artist:
-        params["artist_name"] = artist
+    if song_path:
+        sidecar = search_lrc_file(song_path)
+        if sidecar:
+            if any(l.timestamp_ms > 0 for l in sidecar):
+                return LyricsResult(sidecar, "Archivo LRC", True)
+            local_unsynced_fallback = (sidecar, "Archivo LRC")
 
-    url = f"{LRCLIB_BASE}/get?" + urllib.parse.urlencode(params)
-    req = urllib.request.Request(url, headers={"User-Agent": _USER_AGENT})
-    try:
-        resp = urllib.request.urlopen(req, timeout=8)
-        data = json.loads(resp.read().decode())
-        raw_text = data.get("syncedLyrics") or data.get("plainLyrics") if isinstance(data, dict) else None
-        if raw_text:
-            cache_key = _get_cache_key(artist, title, song_path)
-            _save_cached_lyrics(cache_key, raw_text)
-            return _parse_lrc_text(raw_text)
-    except Exception:
-        pass
+        embedded = extract_embedded_lyrics(song_path)
+        if embedded:
+            if any(l.timestamp_ms > 0 for l in embedded):
+                return LyricsResult(embedded, "Metadatos", True)
+            if local_unsynced_fallback is None:
+                local_unsynced_fallback = (embedded, "Metadatos")
+
+    cache_key = _get_cache_key(artist, title, song_path)
+    cached = _get_cached_lyrics_with_provider(cache_key)
+    if cached:
+        c_lines, c_prov = cached
+        c_synced = any(l.timestamp_ms > 0 for l in c_lines)
+        if c_synced or local_unsynced_fallback is None:
+            return LyricsResult(c_lines, c_prov, c_synced)
+
+    clean_artist = _clean_query_field(artist)
+    clean_title = _clean_query_field(title, str(song_path) if song_path else None)
+    clean_album = _clean_query_field(album)
+
+    online = fetch_online_multi_provider(
+        clean_artist,
+        clean_title,
+        clean_album,
+        int(duration or 0),
+        lrc_parser=_parse_lrc_tuples,
+    )
+    if online:
+        tuples, provider_name = online
+        lines = _to_lines(tuples)
+        if lines:
+            is_synced = any(l.timestamp_ms > 0 for l in lines)
+            if is_synced or local_unsynced_fallback is None:
+                _save_cached_lyrics(
+                    cache_key, serialize_lines_to_lrc(tuples, provider=provider_name)
+                )
+                return LyricsResult(lines, provider_name, is_synced)
+
+    if local_unsynced_fallback is not None:
+        fb_lines, fb_prov = local_unsynced_fallback
+        return LyricsResult(fb_lines, fb_prov, False)
     return None
 
-
-# --- Punto de entrada público ---
 
 def get_lyrics(
     artist: str,
@@ -322,35 +342,5 @@ def get_lyrics(
     duration: int,
     song_path: Optional[Path] = None,
 ) -> Optional[list[LyricsLine]]:
-    """
-    Orden de búsqueda:
-    1. Archivo .lrc junto al audio (instantáneo)
-    2. Etiquetas embebidas en el archivo de audio (ID3/FLAC/MP4)
-    3. Caché local en ~/.cache/soundwave/lyrics/
-    4. LRCLIB (con metadatos completos y fallback)
-    """
-    if is_rust_enabled():
-        return _to_lines(rust_get_lyrics(artist, title, album, duration, song_path, CACHE_DIR))
-
-    if song_path:
-        # 1. Archivo local .lrc
-        result = search_lrc_file(song_path)
-        if result:
-            return result
-
-        # 2. Etiquetas embebidas
-        embedded = extract_embedded_lyrics(song_path)
-        if embedded:
-            return embedded
-
-    # 3. Caché local
-    cache_key = _get_cache_key(artist, title, song_path)
-    cached = _get_cached_lyrics(cache_key)
-    if cached:
-        return cached
-
-    # 4. Búsqueda en red (LRCLIB)
-    try:
-        return search_lrclib(artist, title, album, duration, song_path)
-    except Exception:
-        return None
+    res = get_lyrics_with_source(artist, title, album, duration, song_path)
+    return res.lines if res else None

@@ -108,7 +108,8 @@ def attach_dsp_chain_to_playbin(playbin: Gst.Element, eq_name: str, spec_name: s
         try:
             spec.set_property("bands", 64)
             spec.set_property("threshold", -75)
-            spec.set_property("post-messages", True)
+            # Desactivado por defecto para ahorrar CPU/bus; Player lo activa solo cuando el Visualizador está visible
+            spec.set_property("post-messages", False)
             spec.set_property("message-magnitude", True)
             spec.set_property("interval", 33 * Gst.MSECOND)
         except Exception:

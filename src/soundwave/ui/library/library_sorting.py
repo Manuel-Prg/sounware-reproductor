@@ -143,11 +143,12 @@ class LibrarySortingMixin:
             if criteria == "playlist" and getattr(self, "_current_playlist_id", None) is not None:
                 playlist_id = self._current_playlist_id
                 if not hasattr(self, "_playlist_pos_cache") or getattr(self, "_playlist_pos_cache_id", None) != playlist_id:
-                    rows = self.db.conn.execute(
-                        "SELECT song_id, position FROM playlists_songs WHERE playlist_id = ? ORDER BY position",
-                        (playlist_id,)
-                    ).fetchall()
-                    self._playlist_pos_cache = {r["song_id"]: r["position"] for r in rows}
+                    found_ids = []
+                    for pl in self.db.get_playlists():
+                        if pl.id == playlist_id:
+                            found_ids = pl.song_ids
+                            break
+                    self._playlist_pos_cache = {sid: idx for idx, sid in enumerate(found_ids)}
                     self._playlist_pos_cache_id = playlist_id
                 return self._playlist_pos_cache.get(s.id, 999999)
             elif criteria == "title":

@@ -255,6 +255,10 @@ class Player:
                 Gst.SeekFlags.FLUSH | Gst.SeekFlags.KEY_UNIT,
                 position_ns,
             )
+            if self._state == PlayerState.PAUSED:
+                pos = self.get_position()
+                if pos:
+                    self._emit_position(PlaybackPosition(current=max(0, position_ns), duration=pos.duration))
 
     def seek_seconds(self, seconds: float):
         self.seek(int(seconds * 1e9))
@@ -462,11 +466,23 @@ class Player:
 
     # --- Callbacks ---
 
+    def _sync_spectrum_posting(self):
+        active = bool(self._spectrum_callbacks)
+        for spec_el in (self._spec1, self._spec2):
+            if spec_el is not None:
+                try:
+                    spec_el.set_property("post-messages", active)
+                except Exception:
+                    pass
+
     def connect_state(self,    cb: StateChangeCallback): self._state_callbacks.append(cb)
     def connect_song(self,     cb: SongChangeCallback):  self._song_callbacks.append(cb)
     def connect_position(self, cb: PositionCallback):    self._position_callbacks.append(cb)
     def connect_eos(self,      cb: EosCallback):         self._eos_callbacks.append(cb)
-    def connect_spectrum(self, cb: Callable[[list[float]], None]): self._spectrum_callbacks.append(cb)
+    def connect_spectrum(self, cb: Callable[[list[float]], None]):
+        if cb not in self._spectrum_callbacks:
+            self._spectrum_callbacks.append(cb)
+        self._sync_spectrum_posting()
     def connect_queue(self,    cb: Callable[[list[Song]], None]): self._queue_callbacks.append(cb)
     def connect_volume(self,   cb: Callable[[float], None]):      self._volume_callbacks.append(cb)
     def connect_missing_file(self, cb: Callable[[Song], None]):   self._missing_file_callbacks.append(cb)
@@ -474,6 +490,7 @@ class Player:
     def disconnect_spectrum(self, cb: Callable[[list[float]], None]):
         if cb in self._spectrum_callbacks:
             self._spectrum_callbacks.remove(cb)
+        self._sync_spectrum_posting()
 
     def disconnect_song(self, cb: SongChangeCallback):
         if cb in self._song_callbacks:
@@ -490,6 +507,7 @@ class Player:
         self._eos_callbacks.clear()
         self._spectrum_callbacks.clear()
         self._queue_callbacks.clear()
+        self._sync_spectrum_posting()
 
     # --- Internal ---
 
@@ -739,8 +757,15 @@ class Player:
         if self._state == state:
             return
         self._state = state
-        if state in (PlayerState.STOPPED, PlayerState.PAUSED):
+        if state == PlayerState.PLAYING:
+            self._start_position_timer()
+        elif state in (PlayerState.STOPPED, PlayerState.PAUSED):
             self._finish_crossfade_immediately()
+            if state == PlayerState.PAUSED:
+                pos = self.get_position()
+                if pos:
+                    self._emit_position(pos)
+            self._stop_position_timer()
         for cb in self._state_callbacks:
             cb(state)
 
@@ -769,8 +794,9 @@ class Player:
                 print(f"[Player] Error emitting queue: {e}")
 
     def _start_position_timer(self):
-        self._stop_position_timer()
-        self._position_timer = GLib.timeout_add(100, self._poll_position)
+        if self._position_timer is not None:
+            return
+        self._position_timer = GLib.timeout_add(180, self._poll_position)
 
     def _stop_position_timer(self):
         if self._position_timer:
@@ -778,22 +804,22 @@ class Player:
             self._position_timer = None
 
     def _poll_position(self) -> bool:
-        if self._state == PlayerState.PLAYING:
-            pos = self.get_position()
-            if pos:
-                self._emit_position(pos)
-                if (self._crossfade_duration > 0 and 
-                        not self._crossfade_triggered and 
-                        pos.duration_seconds > 0):
-                    effective_crossfade = min(self._crossfade_duration, pos.duration_seconds / 2.0)
-                    remaining_seconds = pos.duration_seconds - pos.current_seconds
-                    if remaining_seconds <= effective_crossfade:
-                        self._crossfade_triggered = True
-                        self._trigger_crossfade_transition(effective_crossfade)
-        elif self._state == PlayerState.PAUSED:
-            pos = self.get_position()
-            if pos:
-                self._emit_position(pos)
+        if self._state != PlayerState.PLAYING:
+            self._position_timer = None
+            return False
+        pos = self.get_position()
+        if pos:
+            self._emit_position(pos)
+            if (
+                self._crossfade_duration > 0
+                and not self._crossfade_triggered
+                and pos.duration_seconds > 0
+            ):
+                effective_crossfade = min(self._crossfade_duration, pos.duration_seconds / 2.0)
+                remaining_seconds = pos.duration_seconds - pos.current_seconds
+                if remaining_seconds <= effective_crossfade:
+                    self._crossfade_triggered = True
+                    self._trigger_crossfade_transition(effective_crossfade)
         return True
 
     def destroy(self):

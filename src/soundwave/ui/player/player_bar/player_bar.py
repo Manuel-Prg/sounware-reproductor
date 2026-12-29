@@ -19,6 +19,7 @@ ToggleMiniCallback = Callable[[], None]
 ShowEqualizerCallback = Callable[[], None]
 ToggleLyricsCallback = Callable[[], None]
 NavigateAlbumCallback = Callable[[], None]
+AddToPlaylistCallback = Callable[[], None]
 
 
 class PlayerBar(Gtk.Overlay):
@@ -31,6 +32,7 @@ class PlayerBar(Gtk.Overlay):
         self._show_eq_cbs: list[ShowEqualizerCallback] = []
         self._toggle_lyrics_cbs: list[ToggleLyricsCallback] = []
         self._navigate_album_cbs: list[NavigateAlbumCallback] = []
+        self._add_to_playlist_cbs: list[AddToPlaylistCallback] = []
         self._toggle_fullscreen_cbs: list[Callable] = []
         self._toggle_sidebar_cbs: list[Callable] = []
         self._is_loved = False
@@ -135,6 +137,13 @@ class PlayerBar(Gtk.Overlay):
         self._fav_btn.set_tooltip_text("Añadir a favoritos")
         self._fav_btn.connect("clicked", self._on_fav_clicked)
         left_box.append(self._fav_btn)
+
+        self._add_pl_btn = Gtk.Button.new_from_icon_name("list-add-symbolic")
+        self._add_pl_btn.set_valign(Gtk.Align.CENTER)
+        self._add_pl_btn.set_css_classes(["flat", "circular"])
+        self._add_pl_btn.set_tooltip_text("Agregar a lista de reproducción")
+        self._add_pl_btn.connect("clicked", lambda _b: self._emit_add_to_playlist())
+        left_box.append(self._add_pl_btn)
 
         self._format_badge = AudioFormatBadge(compact=True)
         left_box.append(self._format_badge)
@@ -576,6 +585,9 @@ class PlayerBar(Gtk.Overlay):
     def connect_navigate_album(self, cb: NavigateAlbumCallback):
         self._navigate_album_cbs.append(cb)
 
+    def connect_add_to_playlist(self, cb: AddToPlaylistCallback):
+        self._add_to_playlist_cbs.append(cb)
+
     def connect_toggle_fullscreen(self, cb: Callable):
         self._toggle_fullscreen_cbs.append(cb)
 
@@ -596,6 +608,10 @@ class PlayerBar(Gtk.Overlay):
 
     def _emit_navigate_album(self):
         for cb in self._navigate_album_cbs:
+            cb()
+
+    def _emit_add_to_playlist(self):
+        for cb in self._add_to_playlist_cbs:
             cb()
 
     def _emit_toggle_fullscreen(self):

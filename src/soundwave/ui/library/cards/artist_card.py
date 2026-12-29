@@ -7,16 +7,11 @@ from pathlib import Path
 from typing import Optional
 
 from soundwave.library.metadata.album_art import get_art_path, CACHE_DIR as ART_CACHE_DIR
+from soundwave.ui.components.art_cache import load_cached_scaled_texture
 
 
 def _load_scaled_texture(path: Path, size: int = 120) -> Optional[Gdk.Texture]:
-    try:
-        pixbuf = GdkPixbuf.Pixbuf.new_from_file_at_scale(str(path), size, size, False)
-        if pixbuf:
-            return Gdk.Texture.new_for_pixbuf(pixbuf)
-    except Exception as e:
-        print(f"Error loading scaled texture from {path}: {e}")
-    return None
+    return load_cached_scaled_texture(path, size=size, preserve_aspect=False)
 
 
 def build_artist_card_widget(view, artist: dict) -> Gtk.Box:

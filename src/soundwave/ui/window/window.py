@@ -114,6 +114,11 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         self._player_bar.connect_toggle_sidebar(self._toggle_sidebar)
         self._player_bar.connect_navigate_album(self._on_toggle_visualizer)
         self._player_bar.connect_toggle_lyrics(self._on_toggle_lyrics)
+        self._player_bar.connect_add_to_playlist(
+            lambda: self._library_view.open_add_to_playlist_dialog(
+                self.player.get_current_song()
+            )
+        )
         self._main_box.append(self._player_bar)
 
         # Mini player (hidden initially)
@@ -238,25 +243,21 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         self._check_scrobble(pos)
 
     def _check_scrobble(self, pos):
+        duration_s = pos.duration_seconds
+        if duration_s <= 0 or pos.current_seconds < min(duration_s * 0.5, 240.0):
+            return
         song = self.player.get_current_song()
         if not song or song.id == self._scrobbled_song_id:
             return
-        current_s = pos.current_seconds
-        duration_s = pos.duration_seconds
-        if duration_s <= 0:
-            return
-        half_duration = duration_s / 2
-        if current_s >= min(half_duration, 240):
-            # Update local play count and last played timestamp
-            self.db.update_play_count(song.id)
-
-            # Scrobble to Last.fm if connected
-            if self._lastfm and self._lastfm.connected:
-                self._lastfm.scrobble(
-                    song.display_artist, song.display_title,
-                    song.display_album, int(song.duration)
-                )
-            self._scrobbled_song_id = song.id
+        self.db.update_play_count(song.id)
+        if self._lastfm and self._lastfm.connected:
+            self._lastfm.scrobble(
+                song.display_artist,
+                song.display_title,
+                song.display_album,
+                int(song.duration),
+            )
+        self._scrobbled_song_id = song.id
 
     def _on_player_queue_changed(self, queue):
         GLib.idle_add(self._refresh_sidebar_counts)

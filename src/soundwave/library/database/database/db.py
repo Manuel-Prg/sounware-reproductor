@@ -110,6 +110,7 @@ class Database:
             CREATE INDEX IF NOT EXISTS idx_songs_rating ON songs(rating);
             CREATE INDEX IF NOT EXISTS idx_songs_title ON songs(title COLLATE NOCASE);
             CREATE INDEX IF NOT EXISTS idx_songs_composer ON songs(composer COLLATE NOCASE);
+            CREATE INDEX IF NOT EXISTS idx_playlists_songs_pid_pos ON playlists_songs(playlist_id, position);
         """)
         existing_cols = {
             row["name"]
@@ -246,6 +247,21 @@ class Database:
             return Song(**d) if d else None
         row = self.conn.execute("SELECT * FROM songs WHERE id = ?", (song_id,)).fetchone()
         return self._row_to_song(row) if row else None
+
+    def get_songs_by_ids(self, song_ids: list[int]) -> list[Song]:
+        """Recupera múltiples canciones en una sola consulta preservando el orden de song_ids."""
+        if not song_ids:
+            return []
+        rdb = self._active_rust_db()
+        if rdb is not None and hasattr(rdb, "get_songs_by_ids"):
+            return [Song(**d) for d in rdb.get_songs_by_ids([int(i) for i in song_ids])]
+        unique_ids = list({int(i) for i in song_ids})
+        placeholders = ",".join("?" for _ in unique_ids)
+        rows = self.conn.execute(
+            f"SELECT * FROM songs WHERE id IN ({placeholders})", unique_ids
+        ).fetchall()
+        by_id = {r["id"]: self._row_to_song(r) for r in rows}
+        return [by_id[int(sid)] for sid in song_ids if int(sid) in by_id]
 
     def get_song_by_id(self, song_id: int) -> Optional[Song]:
         return self.get_song(song_id)

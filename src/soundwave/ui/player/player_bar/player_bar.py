@@ -146,7 +146,11 @@ class PlayerBar(Gtk.Overlay):
         left_box.append(self._add_pl_btn)
 
         self._format_badge = AudioFormatBadge(compact=True)
-        left_box.append(self._format_badge)
+        self._format_badge_wrap = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL)
+        self._format_badge_wrap.set_valign(Gtk.Align.CENTER)
+        self._format_badge_wrap.append(self._format_badge)
+        left_box.append(self._format_badge_wrap)
+        self._responsive_tier = "wide"
 
         self._bar_box.set_start_widget(left_box)
 
@@ -191,11 +195,11 @@ class PlayerBar(Gtk.Overlay):
         center_box.append(controls_box)
 
         # Progress bar
-        progress_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=10)
+        progress_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
         progress_box.set_halign(Gtk.Align.FILL)
         progress_box.set_hexpand(True)
         progress_box.set_valign(Gtk.Align.CENTER)
-        progress_box.set_size_request(320, -1)
+        progress_box.set_size_request(140, -1)
 
         self._time_label = Gtk.Label(label="0:00")
         self._time_label.set_css_classes(["player-time-label"])
@@ -204,7 +208,7 @@ class PlayerBar(Gtk.Overlay):
         progress_box.append(self._time_label)
 
         self._progress_scale = WaveformProgressBar(seek_callback=self._on_waveform_seek)
-        self._progress_scale.set_size_request(280, 24)
+        self._progress_scale.set_size_request(96, 24)
         self._progress_scale.set_hexpand(True)
         self._progress_scale.set_valign(Gtk.Align.CENTER)
         self._progress_scale.set_sensitive(False)
@@ -274,13 +278,9 @@ class PlayerBar(Gtk.Overlay):
         self._mini_button.set_tooltip_text("Mini reproductor (F9)")
         right_box.append(self._mini_button)
 
-        # Sidebar toggle button
+        # Botón antiguo de barra lateral oculto (reemplazado por navegación superior fija)
         self._sidebar_button = Gtk.Button.new_from_icon_name("sidebar-show-symbolic")
-        self._sidebar_button.set_css_classes(["flat", "circular"])
-        self._sidebar_button.set_valign(Gtk.Align.CENTER)
-        self._sidebar_button.connect("clicked", lambda b: self._emit_toggle_sidebar())
-        self._sidebar_button.set_tooltip_text("Alternar barra lateral (F8)")
-        right_box.append(self._sidebar_button)
+        self._sidebar_button.set_visible(False)
 
         # Volume button popover
         self._vol_btn = Gtk.Button.new_from_icon_name("audio-volume-high-symbolic")
@@ -559,13 +559,27 @@ class PlayerBar(Gtk.Overlay):
             self._fs_button.set_icon_name("view-restore-symbolic" if is_fullscreen else "view-fullscreen-symbolic")
 
     def set_sidebar_state(self, is_sidebar_shown: bool):
-        if hasattr(self, "_sidebar_button") and self._sidebar_button:
-            if is_sidebar_shown:
-                self._sidebar_button.set_icon_name("sidebar-hide-symbolic")
-                self._sidebar_button.set_tooltip_text("Ocultar barra lateral (F8)")
-            else:
-                self._sidebar_button.set_icon_name("sidebar-show-symbolic")
-                self._sidebar_button.set_tooltip_text("Mostrar barra lateral (F8)")
+        return None
+
+    def set_responsive_tier(self, tier: str) -> None:
+        """Adapta los controles de la barra inferior a 'wide', 'medium' o 'narrow'."""
+        self._responsive_tier = tier
+        is_wide = tier == "wide"
+        is_narrow = tier == "narrow"
+
+        self._format_badge_wrap.set_visible(is_wide)
+        self._fs_button.set_visible(is_wide)
+        self._mini_button.set_visible(is_wide)
+
+        self._add_pl_btn.set_visible(not is_narrow)
+        self._repeat_button.set_visible(not is_narrow)
+        self._shuffle_button.set_visible(not is_narrow)
+
+        art_px = 42 if is_narrow else 52
+        self._art_box.set_size_request(art_px, art_px)
+        title_chars = 24 if is_wide else (15 if tier == "medium" else 10)
+        self._title_label.set_max_width_chars(title_chars)
+        self._artist_label.set_max_width_chars(title_chars + 2)
 
     def add_toast(self, toast):
         root = self.get_root()

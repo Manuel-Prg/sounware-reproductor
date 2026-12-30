@@ -24,7 +24,7 @@ class LibraryPlaylistsMixin:
 
         self._playlists_flow = Gtk.FlowBox()
         self._playlists_flow.set_max_children_per_line(6)
-        self._playlists_flow.set_min_children_per_line(2)
+        self._playlists_flow.set_min_children_per_line(1)
         self._playlists_flow.set_selection_mode(Gtk.SelectionMode.NONE)
         self._playlists_flow.set_homogeneous(True)
         self._playlists_flow.set_column_spacing(16)
@@ -81,6 +81,8 @@ class LibraryPlaylistsMixin:
         self._title_label.set_label(f"Lista: {plist.name}")
 
         self._current_playlist_id = plist.id
+        if hasattr(self, "_songs_filter_bar"):
+            self._songs_filter_bar.set_visible(False)
         self._playlist_pos_cache = {sid: idx for idx, sid in enumerate(plist.song_ids)}
         self._playlist_pos_cache_id = plist.id
         self._song_sort_criteria = "playlist"

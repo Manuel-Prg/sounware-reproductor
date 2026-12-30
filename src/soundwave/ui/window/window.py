@@ -40,6 +40,8 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
 
         self.set_title("Soundwave")
         self.set_default_size(1100, 720)
+        self.set_size_request(410, 480)
+        self._responsive_tier = "wide"
         self._setup_css()
 
         # Full-window glassmorphism overlay for continuous background blur
@@ -67,42 +69,35 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
 
         self.set_content(self._window_overlay)
 
-        # Sidebar
-        self._sidebar = self._build_sidebar()
-
-        # Library view (main content)
+        # Library view (main content with top 5-pill HeaderBar)
+        self._current_view = "all"
         self._library_view = LibraryView(db, player)
         self._library_view.connect_play_song(self._on_play_song)
         self._library_view.connect_queue_song(self._on_queue_song)
         self._library_view.connect_exit_visualizer(self.exit_visualizer)
+        self._library_view.connect_show_settings(self._on_show_settings)
         self._library_view.search_entry.connect("search-changed", self._on_search_changed)
 
-        # Lyrics panel on the right side of the main content area (hidden by default)
+        # Lyrics panel overlaid on the right side so Visualizer stays 100% centered
         self._lyrics_view = LyricsView()
         self._lyrics_view.set_visible(False)
-        self._lyrics_view.set_size_request(370, -1)
+        self._lyrics_view.set_size_request(390, -1)
+        self._lyrics_view.set_halign(Gtk.Align.END)
+        self._lyrics_view.set_valign(Gtk.Align.FILL)
         self._lyrics_view.set_vexpand(True)
         self._lyrics_view.set_hexpand(False)
         self._lyrics_view.set_seek_callback(self._on_lyrics_seek)
         self._lyrics_view.set_close_callback(self._on_toggle_lyrics)
 
-        # Content row: main library/visualizer on the left + full-height lyrics panel on the right
+        # Content overlay fills 100% of window width (no collapsible sidebar drawer)
         self._library_view.set_hexpand(True)
         self._library_view.set_vexpand(True)
-        self._content_row = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-        self._content_row.set_hexpand(True)
-        self._content_row.set_vexpand(True)
-        self._content_row.append(self._library_view)
-        self._content_row.append(self._lyrics_view)
-
-        # SplitView: left navigation sidebar + (center content + right lyrics panel)
-        self._split_view = Adw.OverlaySplitView()
-        self._split_view.set_sidebar(self._sidebar)
-        self._split_view.set_content(self._content_row)
-        self._split_view.set_min_sidebar_width(240)
-        self._split_view.set_max_sidebar_width(300)
-        self._split_view.set_vexpand(True)
-        self._main_box.append(self._split_view)
+        self._content_overlay = Gtk.Overlay()
+        self._content_overlay.set_hexpand(True)
+        self._content_overlay.set_vexpand(True)
+        self._content_overlay.set_child(self._library_view)
+        self._content_overlay.add_overlay(self._lyrics_view)
+        self._main_box.append(self._content_overlay)
 
         # Player bar at bottom
         self._player_bar = PlayerBar(player, db, self._lastfm)
@@ -128,8 +123,9 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         # Set up drag and drop
         self._setup_drag_drop()
 
-        # Set up keyboard shortcuts
+        # Set up keyboard shortcuts & responsive breakpoints
         self._setup_shortcuts()
+        self._setup_responsive_breakpoints()
 
         # Scan directory picker on startup (onboarding checked first)
         GLib.idle_add(self._check_onboarding)
@@ -190,35 +186,18 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
         self._refresh_sidebar_counts()
 
     def _refresh_sidebar_counts(self):
-        stats = self.db.get_stats()
-        try:
-            genres_count = self.db.conn.execute(
-                "SELECT COUNT(DISTINCT CASE WHEN genre = '' OR genre IS NULL THEN 'Sin género' ELSE genre END) FROM songs"
-            ).fetchone()[0]
-        except Exception:
-            genres_count = 0
+        if hasattr(self, "_library_view") and hasattr(self._library_view, "update_queue_badge"):
+            self._library_view.update_queue_badge(len(self.player.get_queue()))
 
-        try:
-            playlists_count = len(self.db.get_playlists())
-        except Exception:
-            playlists_count = 0
-
-        if hasattr(self, "_sidebar_count_labels"):
-            self._sidebar_count_labels["all"].set_text(str(stats.get("total_songs", 0)))
-            
-            queue_len = len(self.player.get_queue())
-            self._sidebar_count_labels["queue"].set_text(str(queue_len) if queue_len > 0 else "")
-
-            self._sidebar_count_labels["albums"].set_text(str(stats.get("total_albums", 0)))
-            self._sidebar_count_labels["artists"].set_text(str(stats.get("total_artists", 0)))
-            self._sidebar_count_labels["genres"].set_text(str(genres_count))
-            self._sidebar_count_labels["playlists"].set_text(str(playlists_count))
-
-    # --- Sidebar navigation ---
-    def _on_sidebar_row_activated(self, listbox, row):
-        view_id = getattr(row, "_view_id", "all")
+    # --- Top navigation ---
+    def switch_main_view(self, view_id: str):
         self._current_view = view_id
+        self._sync_lyrics_layout_margin()
         self._library_view.show_view(view_id)
+
+    def _on_sidebar_row_activated(self, _listbox, row):
+        view_id = getattr(row, "_view_id", "all")
+        self.switch_main_view(view_id)
 
     # --- Search ---
     def _on_search_changed(self, entry):
@@ -329,51 +308,26 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
     def _on_fullscreen_changed(self, *args):
         self._player_bar.set_fullscreen_state(self.is_fullscreen())
 
-    # --- Sidebar toggle ---
+    # --- Legacy sidebar hook (no-op with top navbar) ---
     def _toggle_sidebar(self):
-        shown = self._split_view.get_show_sidebar()
-        self._split_view.set_show_sidebar(not shown)
-        self._player_bar.set_sidebar_state(not shown)
+        return None
 
     def enter_visualizer(self):
         if not self.player.get_current_song() or self._current_view == "visualizer":
             return
         self._previous_view = self._current_view if self._current_view != "visualizer" else "all"
-        self._sidebar_before_visualizer = self._split_view.get_show_sidebar()
-        self._split_view.set_show_sidebar(False)
-        self._player_bar.set_sidebar_state(False)
         self._current_view = "visualizer"
-        self._sidebar_list.select_row(None)
+        self._sync_lyrics_layout_margin()
         self._library_view.show_view("visualizer")
 
     def exit_visualizer(self):
         if self._current_view != "visualizer":
             return
-        restore_sidebar = getattr(self, "_sidebar_before_visualizer", True)
-        self._split_view.set_show_sidebar(restore_sidebar)
-        self._player_bar.set_sidebar_state(restore_sidebar)
-
-        valid_general_tabs = {"all", "albums", "artists", "genres", "smart", "playlists", "queue"}
+        valid_general_tabs = {"all", "albums", "artists", "playlists", "queue"}
         target_view = getattr(self, "_previous_view", "all")
         if target_view not in valid_general_tabs:
             target_view = "all"
-
-        idx = 0
-        matched = False
-        while True:
-            row = self._sidebar_list.get_row_at_index(idx)
-            if not row:
-                break
-            if getattr(row, "_view_id", "") == target_view:
-                if self._sidebar_list.get_mapped():
-                    self._sidebar_list.select_row(row)
-                self._on_sidebar_row_activated(self._sidebar_list, row)
-                matched = True
-                break
-            idx += 1
-        if not matched:
-            self._current_view = "all"
-            self._library_view.show_view("all")
+        self.switch_main_view(target_view)
 
     def _on_toggle_visualizer(self):
         if self._current_view == "visualizer":
@@ -406,10 +360,52 @@ class SoundwaveWindow(Adw.ApplicationWindow, WindowSidebarMixin, WindowLibrarySc
                 self._library_view._show_album_details(a)
                 break
 
+    # --- Responsive Breakpoints ---
+    def _setup_responsive_breakpoints(self):
+        self._bp_medium_active = False
+        self._bp_narrow_active = False
+
+        def recompute_tier():
+            if self._bp_narrow_active:
+                tier = "narrow"
+            elif self._bp_medium_active:
+                tier = "medium"
+            else:
+                tier = "wide"
+            if tier == self._responsive_tier:
+                return
+            self._responsive_tier = tier
+            self._library_view.set_responsive_tier(tier)
+            self._player_bar.set_responsive_tier(tier)
+            self._lyrics_view.set_size_request(390 if tier == "wide" else 300, -1)
+            self._sync_lyrics_layout_margin()
+
+        bp_med = Adw.Breakpoint.new(
+            Adw.BreakpointCondition.parse("max-width: 960sp and min-width: 701sp")
+        )
+        bp_med.connect("apply", lambda *_a: (setattr(self, "_bp_medium_active", True), recompute_tier()))
+        bp_med.connect("unapply", lambda *_a: (setattr(self, "_bp_medium_active", False), recompute_tier()))
+        self.add_breakpoint(bp_med)
+
+        bp_nar = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 700sp"))
+        bp_nar.connect("apply", lambda *_a: (setattr(self, "_bp_narrow_active", True), recompute_tier()))
+        bp_nar.connect("unapply", lambda *_a: (setattr(self, "_bp_narrow_active", False), recompute_tier()))
+        self.add_breakpoint(bp_nar)
+
     # --- Lyrics ---
+    def _sync_lyrics_layout_margin(self):
+        """En el Visualizador o en pantallas compactas el panel flota sin restar ancho a la lista."""
+        is_vis = getattr(self, "_current_view", "all") == "visualizer"
+        is_compact = getattr(self, "_responsive_tier", "wide") != "wide"
+        if is_vis or is_compact:
+            self._library_view.set_margin_end(0)
+        else:
+            self._library_view.set_margin_end(390 if self._lyrics_view.get_visible() else 0)
+
     def _on_toggle_lyrics(self):
         visible = not self._lyrics_view.get_visible()
         self._lyrics_view.set_visible(visible)
+        self._sync_lyrics_layout_margin()
         if hasattr(self._player_bar, "set_lyrics_active"):
             self._player_bar.set_lyrics_active(visible)
         if visible and self.player.get_current_song():

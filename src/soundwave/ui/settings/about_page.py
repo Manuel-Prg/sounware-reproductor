@@ -11,7 +11,6 @@ gi.require_version("GdkPixbuf", "2.0")
 from gi.repository import Adw, Gdk, GdkPixbuf, Gtk
 
 from soundwave.core.assets import get_icon_path
-from soundwave.core.rust_bridge import is_rust_enabled
 from .styles import ensure_settings_css_loaded
 
 
@@ -89,18 +88,6 @@ class AboutPage(Adw.PreferencesPage):
         ver_pill = Gtk.Label(label="Versión 1.2.0")
         ver_pill.add_css_class("settings-status-pill")
         pills_row.append(ver_pill)
-
-        rust_on = is_rust_enabled()
-        core_txt = (
-            "● Rust Core v0.2.0 · DSP 64-bit"
-            if rust_on
-            else "○ Python GStreamer Core"
-        )
-        core_pill = Gtk.Label(label=core_txt)
-        core_pill.add_css_class("settings-status-pill")
-        if rust_on:
-            core_pill.add_css_class("connected")
-        pills_row.append(core_pill)
         header_box.append(pills_row)
 
         desc_lbl = Gtk.Label(

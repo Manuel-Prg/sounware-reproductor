@@ -44,6 +44,7 @@ class LibraryAlbumDetailsMixin:
         # Hero Header Card con portada cuadrada redondeada (156x156)
         header_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=24)
         header_box.set_css_classes(["album-details-hero"])
+        self._album_hero_box = header_box
 
         self._album_cover_clip = Gtk.Box()
         self._album_cover_clip.add_css_class("album-details-cover")
@@ -115,7 +116,8 @@ class LibraryAlbumDetailsMixin:
         add_pl_btn.add_css_class("eq-chip-btn")
         pl_inner = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=7)
         pl_inner.append(Gtk.Image.new_from_icon_name("list-add-symbolic"))
-        pl_inner.append(Gtk.Label(label="Agregar a lista…"))
+        self._album_add_pl_lbl = Gtk.Label(label="Agregar a lista…")
+        pl_inner.append(self._album_add_pl_lbl)
         add_pl_btn.set_child(pl_inner)
         add_pl_btn.set_tooltip_text("Agregar todas las canciones mostradas a una lista")
         add_pl_btn.connect("clicked", self._on_album_details_add_playlist_clicked)
@@ -134,6 +136,18 @@ class LibraryAlbumDetailsMixin:
         clamp.set_child(main_box)
         scrolled.set_child(clamp)
         self._stack.add_named(scrolled, "album_details")
+
+    def set_album_details_compact(self, is_narrow: bool) -> None:
+        if not hasattr(self, "_album_hero_box"):
+            return
+        self._album_hero_box.set_orientation(
+            Gtk.Orientation.VERTICAL if is_narrow else Gtk.Orientation.HORIZONTAL
+        )
+        self._album_cover_clip.set_halign(
+            Gtk.Align.CENTER if is_narrow else Gtk.Align.START
+        )
+        if hasattr(self, "_album_add_pl_lbl"):
+            self._album_add_pl_lbl.set_label("Lista…" if is_narrow else "Agregar a lista…")
 
     def _populate_detail_view(
         self,

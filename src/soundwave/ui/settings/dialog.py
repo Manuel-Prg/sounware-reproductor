@@ -1,4 +1,4 @@
-"""Ventana principal de Ajustes de dos columnas con búsqueda instantánea."""
+"""Ventana principal de Ajustes adaptable con búsqueda instantánea."""
 
 from __future__ import annotations
 
@@ -8,7 +8,6 @@ gi.require_version("Gtk", "4.0")
 gi.require_version("Adw", "1")
 from gi.repository import Adw, Gtk
 
-from soundwave.core.rust_bridge import is_rust_enabled
 from .about_page import AboutPage
 from .appearance_page import AppearancePage
 from .connections_page import ConnectionsPage
@@ -21,7 +20,7 @@ from .widgets import NAV_ITEMS, SettingsNavItem, build_nav_badge, filter_nav_key
 
 
 class SettingsDialog(Adw.Window):
-    """Ventana modal de Ajustes con barra lateral categorizada y paneles modulares."""
+    """Ventana modal de Ajustes con barra lateral responsiva y paneles modulares."""
 
     def __init__(self, parent_window, lastfm, initial_section: str = "appearance"):
         super().__init__(transient_for=parent_window, modal=True)
@@ -38,15 +37,23 @@ class SettingsDialog(Adw.Window):
         }
 
         self.set_title("Ajustes")
-        self.set_default_size(920, 650)
+        self.set_default_size(900, 640)
+        self.set_size_request(360, 420)
 
         self._toast_overlay = Adw.ToastOverlay()
         self.set_content(self._toast_overlay)
 
-        root_split = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=0)
-        root_split.append(self._build_sidebar())
-        root_split.append(self._build_content_pane())
-        self._toast_overlay.set_child(root_split)
+        self._split = Adw.OverlaySplitView()
+        self._split.set_min_sidebar_width(215)
+        self._split.set_max_sidebar_width(256)
+        self._split.set_sidebar(self._build_sidebar())
+        self._split.set_content(self._build_content_pane())
+        self._toast_overlay.set_child(self._split)
+
+        bp = Adw.Breakpoint.new(Adw.BreakpointCondition.parse("max-width: 680sp"))
+        bp.add_setter(self._split, "collapsed", True)
+        bp.add_setter(self._sidebar_toggle_btn, "visible", True)
+        self.add_breakpoint(bp)
 
         self._setup_shortcuts()
         target = initial_section if initial_section in self._items_by_key else "appearance"
@@ -55,7 +62,6 @@ class SettingsDialog(Adw.Window):
     def _build_sidebar(self) -> Gtk.Box:
         sidebar = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
         sidebar.add_css_class("settings-sidebar")
-        sidebar.set_size_request(252, -1)
 
         sb_header = Adw.HeaderBar()
         sb_header.add_css_class("settings-sidebar-header")
@@ -63,7 +69,7 @@ class SettingsDialog(Adw.Window):
         sb_header.set_show_start_title_buttons(False)
 
         title_box = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        title_box.append(Gtk.Image.new_from_icon_name("preferences-system-symbolic"))
+        title_box.append(Gtk.Image.new_from_icon_name("settings-gear-symbolic"))
         hdr_lbl = Gtk.Label(label="Ajustes")
         hdr_lbl.add_css_class("heading")
         title_box.append(hdr_lbl)
@@ -89,7 +95,7 @@ class SettingsDialog(Adw.Window):
         nav_list = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=3)
         nav_list.set_margin_start(12)
         nav_list.set_margin_end(12)
-        nav_list.set_margin_bottom(12)
+        nav_list.set_margin_bottom(16)
 
         seen_categories: set[str] = set()
         for item in NAV_ITEMS:
@@ -127,25 +133,6 @@ class SettingsDialog(Adw.Window):
 
         nav_scroll.set_child(nav_list)
         sidebar.append(nav_scroll)
-
-        footer = Gtk.Box(orientation=Gtk.Orientation.HORIZONTAL, spacing=8)
-        footer.add_css_class("settings-engine-pill")
-        footer.set_margin_start(14)
-        footer.set_margin_end(14)
-        footer.set_margin_top(6)
-        footer.set_margin_bottom(14)
-        footer.append(Gtk.Image.new_from_icon_name("speedometer-symbolic"))
-        engine_txt = (
-            "Motor Rust DSP 64-bit activo"
-            if is_rust_enabled()
-            else "Motor Python GStreamer"
-        )
-        eng_lbl = Gtk.Label(label=engine_txt)
-        eng_lbl.set_xalign(0)
-        eng_lbl.set_hexpand(True)
-        footer.append(eng_lbl)
-        sidebar.append(footer)
-
         return sidebar
 
     def _build_content_pane(self) -> Gtk.Box:
@@ -156,6 +143,16 @@ class SettingsDialog(Adw.Window):
         content_hdr = Adw.HeaderBar()
         content_hdr.add_css_class("settings-content-header")
         content_hdr.set_show_start_title_buttons(False)
+
+        self._sidebar_toggle_btn = Gtk.Button.new_from_icon_name("open-menu-symbolic")
+        self._sidebar_toggle_btn.add_css_class("flat")
+        self._sidebar_toggle_btn.set_tooltip_text("Secciones de ajustes")
+        self._sidebar_toggle_btn.set_visible(False)
+        self._sidebar_toggle_btn.connect(
+            "clicked",
+            lambda _b: self._split.set_show_sidebar(not self._split.get_show_sidebar()),
+        )
+        content_hdr.pack_start(self._sidebar_toggle_btn)
 
         self._header_title = Adw.WindowTitle(title="Apariencia", subtitle="")
         content_hdr.set_title_widget(self._header_title)
@@ -204,6 +201,8 @@ class SettingsDialog(Adw.Window):
                 btn.add_css_class("active")
             else:
                 btn.remove_css_class("active")
+        if self._split.get_collapsed():
+            self._split.set_show_sidebar(False)
 
     def _on_search_changed(self, entry: Gtk.SearchEntry) -> None:
         visible_keys = set(filter_nav_keys(entry.get_text()))
@@ -244,10 +243,11 @@ class SettingsDialog(Adw.Window):
         ctrl.add_shortcut(find_shortcut)
 
     def add_toast(self, message_or_toast) -> None:
-        if isinstance(message_or_toast, Adw.Toast):
-            toast = message_or_toast
-        else:
-            toast = Adw.Toast.new(str(message_or_toast))
+        toast = (
+            message_or_toast
+            if isinstance(message_or_toast, Adw.Toast)
+            else Adw.Toast.new(str(message_or_toast))
+        )
         self._toast_overlay.add_toast(toast)
 
     def _show_error(self, message: str) -> None:

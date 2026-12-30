@@ -16,15 +16,37 @@ class LibraryPopulateMixin:
         if getattr(self, "_song_sort_criteria", "title") == "playlist":
             self._song_sort_criteria = "title"
 
-        self._all_songs = self.db.get_all_songs()
-        self._sort_songs_list()
-
-        self._set_songs_empty_state(
-            "folder-music-symbolic",
-            "Tu biblioteca está vacía",
-            "Añade tu carpeta de música para empezar a reproducir.",
-            show_add_btn=True,
+        has_filter = (
+            getattr(self, "_active_smart_filter", "all") != "all"
+            or getattr(self, "_active_genre_filter", None) is not None
         )
+        if hasattr(self, "_query_filtered_songs"):
+            self._all_songs, preserve_smart_order = self._query_filtered_songs()
+        else:
+            self._all_songs = self.db.get_all_songs()
+            preserve_smart_order = False
+
+        if not preserve_smart_order:
+            self._sort_songs_list()
+
+        if has_filter:
+            self._set_songs_empty_state(
+                "edit-find-symbolic",
+                "Sin canciones en este filtro",
+                "Prueba con otro género o vuelve a «Todas».",
+                show_add_btn=False,
+            )
+        else:
+            self._set_songs_empty_state(
+                "folder-music-symbolic",
+                "Tu biblioteca está vacía",
+                "Añade tu carpeta de música para empezar a reproducir.",
+                show_add_btn=True,
+            )
+
+        if hasattr(self, "_songs_filter_bar"):
+            self._songs_filter_bar.set_visible(bool(self._all_songs) or has_filter)
+            self._update_filter_bar_summary(len(self._all_songs))
 
         # Gtk.ListView only renders what's visible — fill the whole store at once.
         objects = [SongObject(song) for song in self._all_songs]

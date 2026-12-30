@@ -52,7 +52,14 @@ class LibrarySongsViewMixin:
         self._songs_stack.add_named(scrolled, "list")
         self._songs_stack.add_named(self._songs_empty_page, "empty")
         self._songs_stack.set_visible_child_name("list")
-        self._stack.add_named(self._songs_stack, "songs")
+
+        songs_page = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=0)
+        songs_page.set_vexpand(True)
+        songs_page.set_hexpand(True)
+        if hasattr(self, "_build_songs_filter_bar"):
+            songs_page.append(self._build_songs_filter_bar())
+        songs_page.append(self._songs_stack)
+        self._stack.add_named(songs_page, "songs")
 
         self._songs_store.connect("items-changed", self._update_songs_empty_state)
         self._songs_list = self._songs_list_view

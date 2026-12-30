@@ -22,7 +22,7 @@ class LibraryGridViewsMixin:
 
         self._albums_flow = Gtk.FlowBox()
         self._albums_flow.set_max_children_per_line(6)
-        self._albums_flow.set_min_children_per_line(2)
+        self._albums_flow.set_min_children_per_line(1)
         self._albums_flow.set_selection_mode(Gtk.SelectionMode.NONE)
         self._albums_flow.set_css_classes(["album-grid"])
         self._albums_flow.set_homogeneous(False)
@@ -69,7 +69,7 @@ class LibraryGridViewsMixin:
 
         self._artists_flow = Gtk.FlowBox()
         self._artists_flow.set_max_children_per_line(6)
-        self._artists_flow.set_min_children_per_line(2)
+        self._artists_flow.set_min_children_per_line(1)
         self._artists_flow.set_selection_mode(Gtk.SelectionMode.NONE)
         self._artists_flow.set_css_classes(["artist-grid"])
         self._artists_flow.set_homogeneous(False)
@@ -102,7 +102,7 @@ class LibraryGridViewsMixin:
 
         self._genres_flow = Gtk.FlowBox()
         self._genres_flow.set_max_children_per_line(8)
-        self._genres_flow.set_min_children_per_line(3)
+        self._genres_flow.set_min_children_per_line(1)
         self._genres_flow.set_selection_mode(Gtk.SelectionMode.NONE)
         self._genres_flow.set_homogeneous(True)
         self._genres_flow.set_column_spacing(12)

@@ -296,6 +296,12 @@ class TestMultiProviderLyricsAndPlaylists(unittest.TestCase):
                 db.close()
 
     def test_playlist_dialogs_and_css_validity(self):
+        from soundwave.ui.library.songs_filter_bar import SMART_FILTERS
+        from soundwave.ui.library.top_navbar import TOP_NAV_TABS
+
+        self.assertEqual([vid for vid, _l, _i in TOP_NAV_TABS], ["all", "albums", "artists", "playlists", "queue"])
+        self.assertEqual([fid for fid, _l, _i, _r in SMART_FILTERS], ["all", "favorites", "recent", "most_played"])
+
         for cls in (CreatePlaylistDialog, AddToPlaylistDialog, ExportPlaylistDialog):
             self.assertTrue(issubclass(cls, Adw.Window), cls.__name__)
 

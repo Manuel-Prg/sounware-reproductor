@@ -91,7 +91,7 @@ NAV_ITEMS: tuple[SettingsNavItem, ...] = (
         key="about",
         category="SISTEMA",
         title="Acerca de",
-        subtitle="Versión, motor nativo, créditos, soporte y licencia",
+        subtitle="Versión, créditos, soporte y licencia",
         icon_name="help-about-symbolic",
         badge_class="badge-slate",
         keywords=("acerca", "version", "autor", "ko-fi", "github", "licencia", "mit", "rust"),
@@ -113,7 +113,7 @@ SHORTCUT_GROUPS: tuple[tuple[str, tuple[tuple[str, tuple[str, ...]], ...]], ...]
         (
             ("Enfocar búsqueda en la biblioteca", ("Ctrl", "F")),
             ("Limpiar texto de búsqueda", ("Esc",)),
-            ("Alternar barra lateral de navegación", ("Ctrl", "B")),
+            ("Cambiar entre las 5 pestañas superiores", ("Alt", "1–5")),
             ("Cambiar a modo Mini-Reproductor", ("Ctrl", "M")),
             ("Abrir ventana de Ajustes", ("Ctrl", ",")),
             ("Alternar pantalla completa", ("F11",)),

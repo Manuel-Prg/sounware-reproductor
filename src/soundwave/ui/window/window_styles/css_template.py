@@ -1053,9 +1053,9 @@ APP_CSS_TEMPLATE = """
 
         /* ── Right-hand Editorial Blurred Lyrics Side Panel ─────────────── */
         .lyrics-side-panel {
-            min-width: 390px;
-            background-color: rgba(18, 18, 22, 0.88);
-            box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.07);
+            min-width: 280px;
+            background-color: rgba(14, 14, 18, 0.80);
+            box-shadow: inset 1px 0 0 rgba(255, 255, 255, 0.08), -14px 0 34px rgba(0, 0, 0, 0.36);
         }
         .lyrics-panel-header {
             padding: 10px 14px 4px 24px;
@@ -1227,5 +1227,81 @@ APP_CSS_TEMPLATE = """
         .playlist-delete-btn:hover {
             background-color: rgba(224, 58, 75, 0.90);
             color: #ffffff;
+        }
+
+        /* ── Top 5-Tab Pill Navbar & Integrated Songs Filter Bar ────────── */
+        .top-nav-bar {
+            background-color: alpha(currentColor, 0.055);
+            border: 1px solid alpha(currentColor, 0.08);
+            border-radius: 9999px;
+            padding: 3px;
+        }
+        .top-nav-pill {
+            background: transparent;
+            border: none;
+            border-radius: 9999px;
+            padding: 5px 13px;
+            min-height: 26px;
+            font-size: 13px;
+            font-weight: 700;
+            color: alpha(currentColor, 0.72);
+            transition: background-color 0.18s ease, color 0.18s ease;
+        }
+        .top-nav-pill:hover {
+            background-color: alpha(currentColor, 0.07);
+            color: @window_fg_color;
+        }
+        .top-nav-pill.active {
+            background-color: alpha(@accent_bg_color, 0.22);
+            color: @window_fg_color;
+            box-shadow: inset 0 0 0 1px alpha(@accent_bg_color, 0.48);
+        }
+        .top-nav-pill.active image {
+            color: @accent_bg_color;
+        }
+        .top-nav-badge {
+            background-color: alpha(@accent_bg_color, 0.28);
+            color: @window_fg_color;
+            border-radius: 9999px;
+            padding: 1px 7px;
+            font-size: 11px;
+            font-weight: 800;
+            font-feature-settings: "tnum";
+        }
+        .songs-filter-bar {
+            margin: 10px 18px 4px 18px;
+            padding: 6px 10px;
+            background-color: alpha(currentColor, 0.035);
+            border: 1px solid alpha(currentColor, 0.06);
+            border-radius: 14px;
+        }
+        .songs-filter-scroll scrollbar {
+            opacity: 0;
+            min-height: 0;
+            min-width: 0;
+        }
+        .filter-chip-btn,
+        .filter-chip-btn > button {
+            background-color: alpha(currentColor, 0.05);
+            border: 1px solid alpha(currentColor, 0.07);
+            border-radius: 9999px;
+            padding: 4px 12px;
+            min-height: 24px;
+            font-size: 12.5px;
+            font-weight: 700;
+            color: alpha(currentColor, 0.80);
+            transition: background-color 0.16s ease, border-color 0.16s ease, color 0.16s ease;
+        }
+        .filter-chip-btn:hover,
+        .filter-chip-btn > button:hover {
+            background-color: alpha(currentColor, 0.10);
+            color: @window_fg_color;
+        }
+        .filter-chip-btn.active,
+        .filter-chip-btn.active > button,
+        .song-context-item.active {
+            background-color: alpha(@accent_bg_color, 0.22);
+            border-color: alpha(@accent_bg_color, 0.50);
+            color: @window_fg_color;
         }
 """
